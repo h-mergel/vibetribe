@@ -153,6 +153,30 @@ export const CORE_SAMPLES: [string, Tile][] = [
     ),
   ],
   ["core-limit-expired", limitTile("5h", null, "expired", NOW, TZ)],
+  [
+    "core-limit-login-days",
+    limitTile(
+      "5h",
+      {
+        id: "five_hour",
+        usedPct: 41,
+        resetsAt: NOW + 4_320_000,
+        pacePct: 30,
+        aheadOfPlan: false,
+        level: "neutral",
+        stale: false,
+        receivedAt: NOW,
+        rolledOver: false,
+      },
+      "ok",
+      NOW,
+      TZ,
+      false,
+      3 * 86_400_000,
+    ),
+  ],
+  // the widest login note: "Login 59m"
+  ["core-limit-login-minutes", limitTile("Week", null, "ok", NOW, TZ, false, 59 * 60_000)],
   ["core-limit-no-window", limitTile("Week", null, "ok", NOW, TZ, true)],
   [
     "core-extra",

@@ -122,6 +122,7 @@ describe("Hub", () => {
     );
     expect(hub.state(1_000).limits).toMatchObject({
       auth: "ok",
+      loginExpiresAt: null,
       fiveHour: { usedPct: 20 },
       extra: { enabled: false },
     });

@@ -14,6 +14,8 @@ export interface Credentials {
   accessToken: string;
   /** ms epoch */
   expiresAt: number;
+  /** ms epoch: when the login itself (the refresh token) runs out; absent when the file does not say */
+  loginExpiresAt?: number;
 }
 
 const num = (v: unknown): number | null => (isFiniteNumber(v) ? v : null);
@@ -32,7 +34,9 @@ export function pickCredentials(texts: string[]): Credentials | null {
     const token = oauth && typeof oauth.accessToken === "string" ? oauth.accessToken : null;
     const expiresAt = oauth ? num(oauth.expiresAt) : null;
     if (!token || expiresAt === null) continue;
-    if (!best || expiresAt > best.expiresAt) best = { accessToken: token, expiresAt };
+    if (best && expiresAt <= best.expiresAt) continue;
+    const login = num(oauth?.refreshTokenExpiresAt);
+    best = { accessToken: token, expiresAt, ...(login === null ? {} : { loginExpiresAt: login }) };
   }
   return best;
 }

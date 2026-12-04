@@ -9,6 +9,14 @@ export function formatDuration(ms: number): string {
   return `${mins}m`;
 }
 
+/** Coarse time left with one unit only, for a bold note: "3d", "23h", "59m" (minutes rounded up). */
+export function formatLeft(ms: number): string {
+  const minutes = Math.max(0, Math.ceil(ms / 60_000));
+  if (minutes >= 1_440) return `${Math.floor(minutes / 1_440)}d`;
+  if (minutes >= 60) return `${Math.floor(minutes / 60)}h`;
+  return `${minutes}m`;
+}
+
 /** Wall-clock time "14:32" for "As of 14:32" (24 h, in the given time zone). */
 export function formatClock(ms: number, timeZone?: string): string {
   return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone }).format(

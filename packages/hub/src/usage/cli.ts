@@ -1,5 +1,5 @@
 import { execFileSync, type SpawnOptions, spawn } from "node:child_process";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import type { RunCommand } from "./refresh";
 
 /** First real executable from `where.exe claude` output; .cmd shims cannot run without a shell. */
@@ -77,6 +77,47 @@ export interface RunnerChild {
 }
 
 export type SpawnFn = (file: string, args: string[], opts: SpawnOptions) => RunnerChild;
+
+export interface DetachedChild {
+  once(event: "error", listener: (err: Error) => void): unknown;
+  unref(): unknown;
+}
+
+export type DetachedSpawnFn = (file: string, args: string[], opts: SpawnOptions) => DetachedChild;
+
+/**
+ * Opens `claude auth login` in a console window of its own (`cmd /c start`): the CLI opens the
+ * browser and, if asked, reads a pasted code there, which a hidden child could never get. Same
+ * clean environment as the token refresh. True when the window was started; it is not awaited.
+ */
+export function startSignIn(
+  exe: string,
+  log: (line: string) => void,
+  spawnImpl: DetachedSpawnFn = (f, a, o) => spawn(f, a, o),
+): boolean {
+  // the path goes into one quoted cmd line; a quote in it cannot be escaped there
+  if (exe.includes('"')) return false;
+  try {
+    const child = spawnImpl(
+      "cmd.exe",
+      [`/d /s /c "start "VibeTribe sign in" "${exe}" auth login"`],
+      {
+        cwd: homedir(),
+        env: refreshEnv(process.env),
+        shell: false,
+        windowsVerbatimArguments: true,
+        windowsHide: true,
+        detached: true,
+        stdio: "ignore",
+      },
+    );
+    child.once("error", (err) => log(`sign in failed: ${String(err)}`));
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const RUN_TIMEOUT_MS = 120_000;
 

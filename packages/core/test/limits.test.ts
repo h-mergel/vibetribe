@@ -1,7 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { LimitsStore, levelOf, WINDOW_MS } from "../src/limits";
+import { LimitsStore, LOGIN_WARN_MS, levelOf, loginLeft, WINDOW_MS } from "../src/limits";
 
 const H = 3_600_000;
+
+describe("loginLeft", () => {
+  it("counts down only the last three days before the login runs out", () => {
+    expect(LOGIN_WARN_MS).toBe(72 * H);
+    expect(loginLeft(100 * H, 100 * H - 72 * H)).toBe(72 * H);
+    expect(loginLeft(100 * H, 100 * H - 72 * H - 1)).toBeNull();
+    expect(loginLeft(100 * H, 99 * H)).toBe(H);
+  });
+
+  it("says nothing without an expiry or once it has passed (the deck then asks to sign in)", () => {
+    expect(loginLeft(null, 0)).toBeNull();
+    expect(loginLeft(5 * H, 5 * H)).toBeNull();
+    expect(loginLeft(5 * H, 6 * H)).toBeNull();
+  });
+});
+
+describe("LimitsStore login expiry", () => {
+  it("keeps the last expiry it was told, null at first", () => {
+    const s = new LimitsStore();
+    expect(s.loginExpiresAt).toBeNull();
+    s.setLoginExpiresAt(9 * H);
+    expect(s.loginExpiresAt).toBe(9 * H);
+    s.setLoginExpiresAt(null);
+    expect(s.loginExpiresAt).toBeNull();
+  });
+});
 
 describe("levelOf", () => {
   it("neutral < 60, amber < 85, red >= 85", () => {

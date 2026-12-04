@@ -561,7 +561,14 @@ describe("Deck clock and defaults", () => {
       rolledOver: false,
     };
     const state = hubState({
-      limits: { fiveHour: five, sevenDay: null, noWindow: [], extra: null, auth: "ok" },
+      limits: {
+        fiveHour: five,
+        sevenDay: null,
+        noWindow: [],
+        extra: null,
+        auth: "ok",
+        loginExpiresAt: null,
+      },
     });
     const text = (timeZone: string) => {
       const sent = new Map<string, string>();
@@ -620,6 +627,7 @@ describe("Deck reservations and press edge cases", () => {
             noWindow: [],
             extra: null,
             auth: "expired",
+            loginExpiresAt: null,
             ...over,
           },
         }),
@@ -665,10 +673,22 @@ describe("Deck reservations and press edge cases", () => {
       expect(signedOut().press("mk2:0:3", "short", T0)).toEqual([{ type: "open_sign_in" }]);
     });
 
-    it("a long press still does nothing", () => {
+    it("a long press signs in as well: holding the key is what people try", () => {
       const d = signedOut();
       for (const id of ["mk2:0:1", "mk2:0:2", "mk2:0:3"])
-        expect(d.press(id, "long", T0)).toEqual([]);
+        expect(d.press(id, "long", T0)).toEqual([{ type: "open_sign_in" }]);
+    });
+
+    it("while the login runs out within 3 days, 5h and Week sign in, Extra keeps its page", () => {
+      const d = signedOut({ auth: "ok", loginExpiresAt: T0 + 3_600_000 });
+      for (const id of ["mk2:0:1", "mk2:0:2"]) {
+        expect(d.press(id, "short", T0)).toEqual([{ type: "open_sign_in" }]);
+        expect(d.press(id, "long", T0)).toEqual([{ type: "open_sign_in" }]);
+      }
+      expect(d.press("mk2:0:3", "short", T0)).toEqual([{ type: "open_usage" }]);
+      const later = signedOut({ auth: "ok", loginExpiresAt: T0 + 4 * 86_400_000 });
+      expect(later.press("mk2:0:1", "short", T0)).toEqual([{ type: "refresh_usage" }]);
+      expect(later.press("mk2:0:1", "long", T0)).toEqual([]);
     });
 
     it("Extra showing why it is inactive keeps opening the usage settings", () => {

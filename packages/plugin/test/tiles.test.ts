@@ -1,4 +1,9 @@
-import { INGRESS_TOKEN_MESSAGE, ingressPortError, SETUP_SOURCE } from "@vibetribe/hub";
+import {
+  type HubState,
+  INGRESS_TOKEN_MESSAGE,
+  ingressPortError,
+  SETUP_SOURCE,
+} from "@vibetribe/hub";
 import { describe, expect, it } from "vitest";
 import type { KeyPlacement } from "../src/deck/keys";
 import { inboxView, statusAlert, statusTile, type TileContext, tileFor } from "../src/deck/tiles";
@@ -109,6 +114,39 @@ describe("statusTile", () => {
     expect(statusAlert(hubState())).toBeNull();
   });
 
+  it("says Sign in while the login is missing or expired, after ingress and setup problems", () => {
+    const expired = (sources: HubState["sources"] = {}) =>
+      hubState({
+        sources,
+        limits: { ...hubState().limits, auth: "expired", loginExpiresAt: null },
+      });
+    expect(statusAlert(expired())).toBe("Sign in");
+    expect(
+      statusAlert(expired({ ingress: { health: "missing", lastAt: null, error: PORT_ERROR } })),
+    ).toBe("Port in use");
+    expect(
+      statusAlert(
+        expired({ [SETUP_SOURCE]: { health: "missing", lastAt: null, error: "not set up" } }),
+      ),
+    ).toBe("Setup");
+  });
+
+  it("the 5h and Week tiles warn in the last 3 days of the login; Sign in comes first", () => {
+    const now = 10_000;
+    const ending = hubState({
+      limits: { ...hubState().limits, loginExpiresAt: now + 2 * 86_400_000 },
+    });
+    expect(tileFor(key("limit5h"), -1, ending, ctx({ now }))).toMatchObject({
+      note: "Login 2d",
+    });
+    expect(tileFor(key("limitWeek"), -1, ending, ctx({ now }))).toMatchObject({
+      note: "Login 2d",
+    });
+    expect(tileFor(key("extra"), -1, ending, ctx({ now }))).toMatchObject({ note: "No data" });
+    const gone = hubState({ limits: { ...ending.limits, auth: "expired", loginExpiresAt: null } });
+    expect(tileFor(key("limit5h"), -1, gone, ctx({ now }))).toMatchObject({ note: "Sign in" });
+  });
+
   it("asks for setup while the hooks are not set up, after any ingress problem", () => {
     const setup = {
       health: "missing",
@@ -210,6 +248,7 @@ describe("tileFor", () => {
           receivedAt: 10_000,
         },
         auth: "ok",
+        loginExpiresAt: null,
       },
     });
     expect(tileFor(key("limit5h"), -1, limits, ctx())).toMatchObject({
@@ -260,6 +299,7 @@ describe("tileFor", () => {
         noWindow: ["five_hour"],
         extra: null,
         auth: "ok",
+        loginExpiresAt: null,
       },
     });
     expect(tileFor(key("limit5h"), -1, state, ctx())).toMatchObject({ note: "No window" });
@@ -271,6 +311,7 @@ describe("tileFor", () => {
         noWindow: ["seven_day"],
         extra: null,
         auth: "ok",
+        loginExpiresAt: null,
       },
     });
     expect(tileFor(key("limitWeek"), -1, week, ctx())).toMatchObject({ note: "No window" });
@@ -295,6 +336,7 @@ describe("tileFor", () => {
         noWindow: [],
         extra: null,
         auth: "expired",
+        loginExpiresAt: null,
       },
     });
     expect(tileFor(key("limit5h"), -1, expired, ctx())).toMatchObject({
@@ -327,6 +369,7 @@ describe("tileFor", () => {
         noWindow: [],
         extra: null,
         auth: "ok",
+        loginExpiresAt: null,
       },
     });
     expect(tileFor(key("limit5h"), -1, stale5h, ctx({ timeZone: "Asia/Tokyo" }))).toMatchObject({

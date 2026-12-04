@@ -9,6 +9,11 @@ export const MAX_BACKOFF_MS = 1_800_000;
 export const REFRESH_AHEAD_MS = 240_000;
 /** A 429 does not replace a reading younger than this: the numbers are still good (not an outage). */
 export const FRESH_MS = 15 * 60_000;
+/**
+ * Without a usable login the poll only reads the local credentials file, so it looks again soon:
+ * a new `claude auth login` shows on the deck within this time, not after POLL_MS.
+ */
+export const LOGIN_WAIT_MS = 30_000;
 
 export interface UsagePorts {
   readCredentials(): Promise<Credentials | null>;
@@ -53,16 +58,18 @@ export class UsagePoller {
     let creds = await this.#ports.readCredentials();
     if (!creds) {
       this.#hub.usageExpired("no credentials");
-      return POLL_MS;
+      return LOGIN_WAIT_MS;
     }
     if (creds.expiresAt - now <= REFRESH_AHEAD_MS) {
       if (await this.#refresher.request(now))
         creds = (await this.#ports.readCredentials()) ?? creds;
       if (creds.expiresAt <= now) {
+        this.#hub.loginExpiresAt(creds.loginExpiresAt ?? null);
         this.#hub.usageExpired();
-        return POLL_MS;
+        return LOGIN_WAIT_MS;
       }
     }
+    this.#hub.loginExpiresAt(creds.loginExpiresAt ?? null);
     let result = await this.#ports.fetchUsage(creds.accessToken);
     if (result.kind === "unauthorized") {
       this.#hub.usageExpired();

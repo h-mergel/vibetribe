@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Hub } from "../src/hub";
 import {
   FRESH_MS,
+  LOGIN_WAIT_MS,
   MAX_BACKOFF_MS,
   POLL_MS,
   UsagePoller,
@@ -277,7 +278,10 @@ describe("UsagePoller", () => {
       log: () => {},
     });
     const { p, calls } = ports({ readCredentials: async () => creds(0) });
-    await expect(new UsagePoller({ hub, ports: p, refresher }).poll(HOUR)).resolves.toBe(POLL_MS);
+    // no request was made: the next look at the file comes soon, a new login shows within 30 s
+    await expect(new UsagePoller({ hub, ports: p, refresher }).poll(HOUR)).resolves.toBe(
+      LOGIN_WAIT_MS,
+    );
     expect(calls.fetch).toBe(0);
     expect(hub.state(HOUR).limits.auth).toBe("expired");
   });
@@ -397,12 +401,14 @@ describe("UsagePoller", () => {
     expect(hub.state(HOUR).limits.fiveHour?.usedPct).toBe(20);
   });
 
-  it("without credentials reports missing and waits POLL_MS", async () => {
+  it("without credentials reports missing and looks again after LOGIN_WAIT_MS, so a new login shows soon", async () => {
     const hub = new Hub();
-    const { p } = ports({ readCredentials: async () => null });
+    const { p, calls } = ports({ readCredentials: async () => null });
+    expect(LOGIN_WAIT_MS).toBe(30_000);
     expect(
       await new UsagePoller({ hub, ports: p, refresher: fakeRefresher(false) }).poll(HOUR),
-    ).toBe(POLL_MS);
+    ).toBe(LOGIN_WAIT_MS);
+    expect(calls.fetch).toBe(0);
     expect(hub.state(HOUR).sources.usage).toMatchObject({
       health: "missing",
       error: "no credentials",
@@ -421,5 +427,18 @@ describe("UsagePoller", () => {
     const state = hub.state(HOUR + POLL_MS);
     expect(state.limits.auth).toBe("ok");
     expect(state.sources.usage).toMatchObject({ health: "ok", error: null });
+  });
+
+  it("hands the login's expiry to the hub on every poll", async () => {
+    const hub = new Hub();
+    let current: Credentials = { ...creds(10 * HOUR), loginExpiresAt: 500 * HOUR };
+    const { p } = ports({ readCredentials: async () => current });
+    const poller = new UsagePoller({ hub, ports: p, refresher: fakeRefresher(false) });
+    expect(hub.state(HOUR).limits.loginExpiresAt).toBeNull();
+    await poller.poll(HOUR);
+    expect(hub.state(HOUR).limits.loginExpiresAt).toBe(500 * HOUR);
+    current = creds(10 * HOUR);
+    await poller.poll(2 * HOUR);
+    expect(hub.state(2 * HOUR).limits.loginExpiresAt).toBeNull();
   });
 });

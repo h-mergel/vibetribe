@@ -109,6 +109,21 @@ describe("pickCredentials", () => {
     expect(pickCredentials([])).toBeNull();
   });
 
+  it("reads when the login itself runs out (refreshTokenExpiresAt), only from the chosen file", () => {
+    const file = (expiresAt: number, token: string, login?: unknown) =>
+      JSON.stringify({
+        claudeAiOauth: { accessToken: token, expiresAt, refreshTokenExpiresAt: login },
+      });
+    expect(pickCredentials([file(100, "old", 9_000), file(200, "new", 7_000)])).toEqual({
+      accessToken: "new",
+      expiresAt: 200,
+      loginExpiresAt: 7_000,
+    });
+    // missing or not a number: unknown, never a warning
+    expect(pickCredentials([file(100, "t")])).toEqual({ accessToken: "t", expiresAt: 100 });
+    expect(pickCredentials([file(100, "t", "soon")])).toEqual({ accessToken: "t", expiresAt: 100 });
+  });
+
   it("skips a token without expiresAt", () => {
     expect(pickCredentials([JSON.stringify({ claudeAiOauth: { accessToken: "t" } })])).toBeNull();
   });

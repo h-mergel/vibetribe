@@ -1,5 +1,6 @@
 import {
   type InboxSummary,
+  loginLeft,
   needsAttention,
   type SessionView,
   waitingInOrder,
@@ -26,7 +27,7 @@ import {
 } from "@vibetribe/render";
 import { BUNDLED_PROFILE, BUNDLED_PROFILE_DEVICE_TYPE } from "../ids";
 import type { KeyPlacement } from "./keys";
-import type { DeckCommand } from "./press";
+import type { DeckCommand, PressKind } from "./press";
 
 /** What the inbox key shows (`inboxView`). */
 export interface InboxView {
@@ -81,7 +82,11 @@ function healthOf(state: HubState, matches: (name: string) => boolean): SourceHe
  */
 export function statusAlert(state: HubState): string | null {
   const error = state.sources.ingress?.error;
-  if (!error) return state.sources[SETUP_SOURCE]?.error ? "Setup" : null;
+  if (!error) {
+    if (state.sources[SETUP_SOURCE]?.error) return "Setup";
+    // LIM alone would only say "down"; this says why and what to do
+    return state.limits.auth === "expired" ? "Sign in" : null;
+  }
   if (error.startsWith(INGRESS_PORT_PREFIX)) return "Port in use";
   if (error.includes(INGRESS_TOKEN_MESSAGE)) return "No token";
   return "Error";
@@ -121,17 +126,23 @@ export function inboxView(
 }
 
 /**
- * What a short press on a limit key asks for: the sign-in instructions while the key shows
- * "Sign in"; otherwise a refresh (5h, Week) or the page where the user switches Extra Usage on or off.
+ * What a press on a limit key asks for: signing in while the key shows "Sign in" or the login
+ * warning, short or long (holding the key is what people try); otherwise, short only, a refresh
+ * (5h, Week) or the page where the user switches Extra Usage on or off. Null: nothing.
  */
 export function limitKeyPress(
   role: "limit5h" | "limitWeek" | "extra",
-  { extra, auth }: HubState["limits"],
-): DeckCommand {
+  { extra, auth, loginExpiresAt }: HubState["limits"],
+  kind: PressKind,
+  now: number,
+): DeckCommand | null {
   if (role === "extra") {
-    return { type: extraTile(extra, auth).note === "Sign in" ? "open_sign_in" : "open_usage" };
+    if (extraTile(extra, auth).note === "Sign in") return { type: "open_sign_in" };
+    return kind === "short" ? { type: "open_usage" } : null;
   }
-  return { type: auth === "expired" ? "open_sign_in" : "refresh_usage" };
+  if (auth === "expired" || loginLeft(loginExpiresAt, now) !== null)
+    return { type: "open_sign_in" };
+  return kind === "short" ? { type: "refresh_usage" } : null;
 }
 
 /** The worst the status key would report; its alert counts as down. */
@@ -203,6 +214,7 @@ export function tileFor(
         ctx.now,
         ctx.timeZone,
         limits.noWindow.includes("five_hour"),
+        loginLeft(limits.loginExpiresAt, ctx.now),
       );
     case "limitWeek":
       return limitTile(
@@ -212,6 +224,7 @@ export function tileFor(
         ctx.now,
         ctx.timeZone,
         limits.noWindow.includes("seven_day"),
+        loginLeft(limits.loginExpiresAt, ctx.now),
       );
     case "extra":
       return extraTile(limits.extra, limits.auth, ctx.timeZone);

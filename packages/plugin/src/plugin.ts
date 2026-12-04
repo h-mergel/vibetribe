@@ -62,7 +62,7 @@ function hubToken(home: string): string | null {
 try {
   const home = homedir();
   const token = hubToken(home);
-  const { config, summary, wslSource } = await windowsHubConfig({ log, token });
+  const { config, summary, wslSource, signIn } = await windowsHubConfig({ log, token });
   const variant = parseVariant(process.env.VIBETRIBE_VARIANT);
   app = await startVibeTribe({
     surface: createSdkSurface(streamDeck, log),
@@ -72,6 +72,7 @@ try {
     log,
     maxFramesPerSecond: parseMaxFrames(process.env.VIBETRIBE_MAX_FRAMES),
     variant,
+    ...(signIn ? { signIn } : {}),
   });
   const running = app;
   const reporterPath = join(home, ".vibetribe", "reporter.mjs");

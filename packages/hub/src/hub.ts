@@ -190,6 +190,13 @@ export class Hub {
     this.#notify();
   }
 
+  /** The login's own expiry from the credentials file; a change redraws the deck. */
+  loginExpiresAt(at: number | null): void {
+    if (this.#limits.loginExpiresAt === at) return;
+    this.#limits.setLoginExpiresAt(at);
+    this.#notify();
+  }
+
   usageExpired(message = "login expired"): void {
     this.#limits.setAuthExpired();
     this.markError("usage", message);
@@ -256,6 +263,7 @@ export class Hub {
         noWindow: this.#limits.noWindow(now),
         extra: this.#limits.extra(now),
         auth: this.#limits.auth,
+        loginExpiresAt: this.#limits.loginExpiresAt,
       },
       sources,
       recent: [...this.#recent],

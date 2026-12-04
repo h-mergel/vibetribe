@@ -55,6 +55,19 @@ export const WINDOW_MS: Record<WindowId, number> = {
   five_hour: 5 * 3_600_000,
   seven_day: 7 * 86_400_000,
 };
+/** How long before the login runs out the limit keys start to warn. */
+export const LOGIN_WARN_MS = 3 * 86_400_000;
+
+/**
+ * Time left on the login (Claude Code's refresh token) while it is inside the warning window;
+ * null without an expiry, before the window or once it has passed (the deck then asks to sign in).
+ */
+export function loginLeft(loginExpiresAt: number | null, now: number): number | null {
+  if (loginExpiresAt === null) return null;
+  const left = loginExpiresAt - now;
+  return left > 0 && left <= LOGIN_WARN_MS ? left : null;
+}
+
 const WINDOW_STALE_MS = 15 * 60_000;
 const EXTRA_STALE_MS = 10 * 60_000;
 const AHEAD_MARGIN_PCT = 10;
@@ -79,9 +92,19 @@ export class LimitsStore {
   readonly #noWindow = new Map<WindowId, number>();
   #extra: (ExtraInput & { receivedAt: number }) | null = null;
   #auth: AuthState = "ok";
+  #loginExpiresAt: number | null = null;
 
   get auth(): AuthState {
     return this.#auth;
+  }
+
+  /** When the login itself runs out (ms epoch), as the credentials file says; null: unknown. */
+  get loginExpiresAt(): number | null {
+    return this.#loginExpiresAt;
+  }
+
+  setLoginExpiresAt(at: number | null): void {
+    this.#loginExpiresAt = at;
   }
 
   setAuthExpired(): void {

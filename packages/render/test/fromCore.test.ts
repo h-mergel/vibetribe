@@ -2,6 +2,7 @@ import type { SessionView } from "@vibetribe/core";
 import { describe, expect, it } from "vitest";
 import { formatClock, formatDuration, formatMoney } from "../src/format";
 import { extraTile, inboxTile, limitTile, slotTile, waitSeconds } from "../src/fromCore";
+import { LEVEL_COLOR, limit as limitSvg } from "../src/shared";
 
 const TZ = "Europe/Berlin";
 const base: SessionView = {
@@ -186,6 +187,40 @@ describe("limitTile", () => {
         TZ,
       ).note,
     ).toBe("New window");
+  });
+
+  it("warns with the time the login has left; Sign in comes first, the warning before stale data", () => {
+    const left = 72 * 60_000;
+    expect(limitTile("5h", w, "ok", 0, TZ, false, left)).toMatchObject({
+      note: "Login 1h",
+      usedPct: 62,
+      stale: false,
+    });
+    expect(limitTile("5h", w, "expired", 0, TZ, false, left).note).toBe("Sign in");
+    expect(limitTile("5h", { ...w, stale: true }, "ok", 0, TZ, false, left).note).toBe("Login 1h");
+    expect(limitTile("Week", null, "ok", 0, TZ, true, left).note).toBe("Login 1h");
+    expect(limitTile("5h", w, "ok", 0, TZ, false, null).note).toBeNull();
+  });
+
+  it("shows one unit only, so the bold note fits: whole days, then hours, then minutes", () => {
+    const note = (ms: number) => limitTile("5h", w, "ok", 0, TZ, false, ms).note;
+    expect(note(72 * 3_600_000)).toBe("Login 3d");
+    expect(note(47 * 3_600_000)).toBe("Login 1d");
+    expect(note(23 * 3_600_000 + 59 * 60_000)).toBe("Login 23h");
+    expect(note(59 * 60_000 + 1)).toBe("Login 1h");
+    expect(note(59 * 60_000)).toBe("Login 59m");
+    expect(note(1)).toBe("Login 1m");
+  });
+
+  it("draws the login warning whole, bold in amber, not dimmed like Sign in", () => {
+    for (const ms of [72 * 3_600_000, 23 * 3_600_000, 59 * 60_000]) {
+      const tile = limitTile("5h", w, "ok", 0, TZ, false, ms);
+      const svg = limitSvg(tile);
+      const note = svg.match(/<text[^>]*id="vt-note"[^>]*>/)?.[0] ?? "";
+      expect(note).toContain('font-weight="700"');
+      expect(note).toContain(LEVEL_COLOR.amber);
+      expect(svg).toContain(`>${tile.note}<`);
+    }
   });
 
   it("says No window, not stale, when the endpoint reports none", () => {

@@ -151,9 +151,11 @@ export class Deck {
       }
       case "limit5h":
       case "limitWeek":
-      case "extra":
-        if (kind === "short") out.push(limitKeyPress(key.role, this.#state.limits));
+      case "extra": {
+        const cmd = limitKeyPress(key.role, this.#state.limits, kind, now);
+        if (cmd) out.push(cmd);
         break;
+      }
       case "status":
         // tap: all sources for 5 s; hold: diagnostics (the debug page)
         if (kind === "short") this.#feedback.expand(id, now + STATUS_EXPANDED_MS);

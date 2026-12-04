@@ -50,6 +50,11 @@ export interface VibeTribeOptions {
   timeZone?: string;
   /** tile layout (VIBETRIBE_VARIANT); default comfortable */
   variant?: Variant;
+  /**
+   * Opens `claude auth login` in a window of its own; false when it could not. Absent (headless,
+   * no claude.exe): a sign-in press opens the instructions.
+   */
+  signIn?: () => boolean;
 }
 
 export interface RunningVibeTribe extends DeckController {
@@ -201,7 +206,10 @@ export async function startVibeTribe(o: VibeTribeOptions): Promise<RunningVibeTr
           log(`open_usage: ${USAGE_SETTINGS_URL}`);
         break;
       case "open_sign_in":
-        if (openWebPage(o.surface, SIGN_IN_HELP_URL, log)) log(`open_sign_in: ${SIGN_IN_HELP_URL}`);
+        // the login window first; the instructions when there is no CLI to start
+        if (o.signIn?.()) log("open_sign_in: claude auth login");
+        else if (openWebPage(o.surface, SIGN_IN_HELP_URL, log))
+          log(`open_sign_in: ${SIGN_IN_HELP_URL}`);
         break;
       case "switch_profile":
         o.surface.switchProfile(cmd.keyId, cmd.device, cmd.profile);

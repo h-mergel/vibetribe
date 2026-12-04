@@ -26,7 +26,13 @@ import {
   wslReadStat,
 } from "./sessions/ports";
 import { type SessionSource, WindowsSessionSource, WslSessionSource } from "./sessions/sources";
-import { claudeRunner, findClaudeExe, parseClaudeVersion, runClaudeVersion } from "./usage/cli";
+import {
+  claudeRunner,
+  findClaudeExe,
+  parseClaudeVersion,
+  runClaudeVersion,
+  startSignIn,
+} from "./usage/cli";
 import { TokenRefresher } from "./usage/refresh";
 import { fetchUsage, parseUsageCache, pickCredentials } from "./usage/usage";
 
@@ -159,6 +165,8 @@ export interface WindowsHubConfig {
    * from then on its credentials count too. Call once, then hand it to `RunningHub.addSource`.
    */
   wslSource(distro: string): SessionSource;
+  /** Opens `claude auth login` in a window of its own; null without claude.exe. */
+  signIn: (() => boolean) | null;
 }
 
 /**
@@ -222,6 +230,7 @@ export async function windowsHubConfig(o: WindowsHubOptions): Promise<WindowsHub
 
   return {
     summary: `sources ${[...sources.map((s) => s.name), REMOTE_SOURCE].join(", ")}, claude ${exe ?? "not found"}`,
+    signIn: exe ? () => startSignIn(exe, o.log) : null,
     wslSource: (distro) => {
       wsl = wslAccess(distro, env);
       return new WslSessionSource({

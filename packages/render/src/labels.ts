@@ -39,6 +39,11 @@ export function isInactiveNote(note: string | null | undefined): boolean {
   return INACTIVE_NOTES.has(note ?? "");
 }
 
+/** The limit-tile note that warns the login runs out soon ("Login 2d 4h"). */
+export function isLoginNote(note: string | null | undefined): boolean {
+  return note?.startsWith("Login ") ?? false;
+}
+
 export function clampNum(v: number): string {
   return v > 99 ? "99+" : String(v);
 }

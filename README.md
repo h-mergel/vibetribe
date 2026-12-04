@@ -108,8 +108,8 @@ Page 2  │ Slot 5 │ Slot 6 │ Slot 7 │ Slot 8
 | **VibeTribe** | open the ready-made profile; as `Back` inside it, return to the previous profile | – |
 | **Slot** | open the session in Claude Desktop | mark as seen |
 | **Inbox** | jump to the most urgent session, again within 5 s for the next (`2/3`) | acknowledge all `Done` |
-| **5h / Week** | refresh the limit (at most every 120 s); while it shows `Sign in`, open the [sign-in instructions](#sign-in) | – |
-| **Extra** | open `claude.ai/settings/usage`; while it shows `Sign in`, open the [sign-in instructions](#sign-in) | – |
+| **5h / Week** | refresh the limit (at most every 120 s); while it shows `Sign in` or `Login 2d`, [sign in](#sign-in) | sign in while it shows `Sign in` or `Login 2d` |
+| **Extra** | open `claude.ai/settings/usage`; while it shows `Sign in`, [sign in](#sign-in) | sign in while it shows `Sign in` |
 | **Status** | show all four sources for 5 s | open the debug page |
 
 Slots are stable: a session keeps its slot for as long as it lives. Sessions that need attention push calm ones out of the slots; anything that doesn't fit is counted on the inbox as `+N`. Add as many slot keys as you like – the plugin uses every one you place.
@@ -274,14 +274,28 @@ The hub listens on `127.0.0.1` only, rejects browser requests and requires a bea
 
 ## Sign in
 
-The limit keys and remote sessions need Claude Code's own login; VibeTribe has no login of its own. While a limit key shows `Sign in`, pressing it opens this section.
+The limit keys and remote sessions need Claude Code's own login; VibeTribe has no login of its own. While a limit key shows `Sign in` (the status key says `Sign in` too), press or hold it: a console window opens with `claude auth login`.
 
-1. In a Windows terminal (PowerShell), run `claude auth login`.
-2. Confirm in the browser.
+1. Confirm in the browser that opens.
+2. If the window asks for a code, paste the one the browser shows.
 
-The values return within minutes. Run the same command in WSL only if you use the CLI there.
+The limits return within half a minute. Without `claude.exe` (see below) the key opens this section instead; then run `claude auth login` in PowerShell yourself. Run the same command in WSL only if you use the CLI there.
 
 If PowerShell doesn't know `claude`, install Claude Code first; signing in to Claude Desktop isn't enough.
+
+A login lasts about four weeks. In its last three days the 5h and Week keys show `Login 3d`, `Login 5h` and so on in amber; pressing one signs in again right away, before anything goes down.
+
+Within the login, the access token expires after a few hours. VibeTribe never renews it itself: about once an hour it asks the Claude Code CLI on Windows to do it, without a model call and without a visible session. For that, the plugin has to find the CLI. Check in PowerShell:
+
+```powershell
+where.exe claude
+```
+
+One line must end in `claude.exe`. These are not enough, and the limit keys fall back to `Sign in` once the login expires:
+
+- Claude Code only in WSL or only Claude Desktop
+- an npm install, which puts only `claude.cmd` on the `PATH`
+- a `claude.exe` whose folder isn't on the `PATH` (the native installer uses `%USERPROFILE%\.local\bin`)
 
 ## Troubleshooting
 
@@ -294,7 +308,8 @@ If PowerShell doesn't know `claude`, install Claude Code first; signing in to Cl
 | A red or amber frame on the VibeTribe key | Same problem the status key reports (red: `Setup`, `Port in use`, a source that is down; amber: stale data) | Open the ready-made profile and read the status key |
 | `Setup` on the status key | Claude Code's hooks are not set up yet, or they are older than the plugin | Click a VibeTribe key in the Stream Deck app, then **Set up hooks** or **Update hooks** |
 | `No token` on the status key | The plugin could not create `%USERPROFILE%\.vibetribe\token` | See `plugin.log`; check that the folder is writable |
-| `Sign in` on the limit keys | The Claude login is missing or expired | Press the key or see [Sign in](#sign-in) and run `claude auth login`; make sure `where.exe claude` finds the CLI so the token can be refreshed |
+| `Sign in` on the limit keys or the status key | The Claude login is missing or expired | Press a limit key and confirm in the browser ([Sign in](#sign-in)). If it keeps coming back, run `where.exe claude`: it must list a `claude.exe`, or VibeTribe can't renew the login ([Sign in](#sign-in) explains why) |
+| `Login 2d` in amber on 5h and Week | The login runs out in that time | Press the key and sign in again ([Sign in](#sign-in)) |
 | `As of 14:32` | The last usage data is older than 15 min | Usually temporary; short-press the key to refresh (at most every 120 s) |
 | A slot shows `No link` | The session has no deep link (e.g. CLI in a terminal) | Expected – only sessions Claude Desktop knows can be opened |
 | Sessions from WSL are missing | WSL is not set up, or your sessions run in another distribution | Click **Set up in WSL**; VibeTribe follows your default distribution (`wsl -l -v`, marked `*`), or set `VIBETRIBE_WSL_DISTRO` |

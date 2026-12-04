@@ -1,5 +1,5 @@
 import { glyph } from "./glyphs";
-import { clampNum, splitEuro } from "./labels";
+import { clampNum, isLoginNote, splitEuro } from "./labels";
 import { fit, textWidth } from "./metrics";
 import type { ExtraTile, LimitTile, SlotTile } from "./model";
 import { n, svgDoc, text } from "./svg";
@@ -62,9 +62,11 @@ export function limit(m: LimitTile, strokeText = 0): string {
   out += text("vt-pct", x0, 92, num, S.pct, 700, dim ? C.muted : C.ink);
   if (has) out += text("vt-pct-unit", x0 + nw + 2, 92, "%", S.unit, 700, C.muted);
   if (aw) out += glyph("arrowUp", lc, { id: "vt-ahead", x: x0 + nw + uw + 6, y: 74, size: 18 });
-  const strong = note === "Sign in";
+  const login = isLoginNote(note);
+  const strong = note === "Sign in" || login;
   const weight = strong ? 700 : 400;
   const foot = m.note ? note : (m.resetIn ?? "");
+  const footColor = login ? LEVEL_COLOR.amber : strong ? C.ink : C.muted;
   out += text(
     m.note ? "vt-note" : "vt-reset",
     72,
@@ -72,7 +74,7 @@ export function limit(m: LimitTile, strokeText = 0): string {
     fit(foot, 124, S.meta, weight),
     S.meta,
     weight,
-    strong ? C.ink : C.muted,
+    footColor,
     "middle",
     strokeText,
   );

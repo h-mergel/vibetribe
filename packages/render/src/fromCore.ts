@@ -14,7 +14,7 @@ import {
   type WindowView,
   waitingInOrder,
 } from "@vibetribe/core";
-import { formatClock, formatDuration, formatMoney } from "./format";
+import { formatClock, formatDuration, formatLeft, formatMoney } from "./format";
 import type { ExtraTile, HomeTile, InboxTile, KeyFlash, LimitTile, SlotTile } from "./model";
 import { tileTitle } from "./title";
 
@@ -165,7 +165,10 @@ export function limitTile(
   now: number,
   timeZone?: string,
   noWindow = false,
+  /** time the login has left while it is inside the warning window (core `loginLeft`) */
+  loginLeftMs: number | null = null,
 ): LimitTile {
+  const login = auth === "ok" && loginLeftMs !== null ? `Login ${formatLeft(loginLeftMs)}` : null;
   if (!w) {
     const known = noWindow && auth !== "expired";
     return {
@@ -177,11 +180,12 @@ export function limitTile(
       level: "neutral",
       ahead: false,
       stale: !known,
-      note: known ? "No window" : auth === "expired" ? "Sign in" : "No data",
+      note: login ?? (known ? "No window" : auth === "expired" ? "Sign in" : "No data"),
     };
   }
   let note: string | null = null;
   if (auth === "expired") note = "Sign in";
+  else if (login) note = login;
   else if (w.stale) note = `As of ${formatClock(w.receivedAt, timeZone)}`;
   else if (w.rolledOver) note = "New window";
   return {

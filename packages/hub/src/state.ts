@@ -27,6 +27,8 @@ export interface HubState {
     noWindow: WindowId[];
     extra: ExtraView | null;
     auth: AuthState;
+    /** When the login itself runs out (ms epoch); null: unknown. */
+    loginExpiresAt: number | null;
   };
   sources: Record<string, SourceHealth>;
   recent: RecentEvent[];

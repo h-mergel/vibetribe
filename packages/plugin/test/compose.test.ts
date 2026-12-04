@@ -233,6 +233,48 @@ describe("startVibeTribe", () => {
     expect(fetches).toBe(1);
   });
 
+  it("with claude.exe the sign-in press opens the login window instead of the instructions", async () => {
+    const surface = new MemorySurface();
+    const logs: string[] = [];
+    const signIns: number[] = [];
+    let found = true;
+    app = await startVibeTribe({
+      surface,
+      hub: {
+        port: 0,
+        token: "t",
+        sources: [],
+        usage: {
+          refresher: { request: async () => false } as never,
+          ports: {
+            readCredentials: async () => null,
+            fetchUsage: async () => ({ kind: "unauthorized" }),
+            loadCache: async () => null,
+            saveCache: async () => {},
+          },
+        },
+      },
+      signIn: () => {
+        signIns.push(1);
+        return found;
+      },
+      log: (l) => logs.push(l),
+      tickMs: 10,
+    });
+    app.keyAppeared(layout[1] as ReturnType<typeof defaultMk2Layout>[number]);
+    await until(() => text(surface, "mk2:0:1").includes(">Sign in<"));
+    app.press("mk2:0:1", "long");
+    await settle();
+    expect(signIns).toHaveLength(1);
+    expect(surface.urls).toEqual([]);
+    expect(logs).toContain("open_sign_in: claude auth login");
+    // the window could not be started: the instructions are the way out
+    found = false;
+    app.press("mk2:0:1", "short");
+    await settle();
+    expect(surface.urls).toEqual(["https://github.com/h-mergel/vibetribe#sign-in"]);
+  });
+
   it("pollNowLine names every skip reason", () => {
     expect(pollNowLine({ started: true })).toBe("refresh_usage: polling");
     expect(pollNowLine({ started: false, reason: "recent", sinceLastMs: 59_600 })).toBe(
