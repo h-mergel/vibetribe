@@ -205,8 +205,12 @@ describe("defaultMk2Layout", () => {
     expect(keys.filter((k) => k.role === "slot")).toHaveLength(10);
     expect(keys[14]).toEqual({ id: "mk2:2:4", role: "slot", device: "mk2", row: 2, column: 4 });
     expect(new Set(keys.map((k) => k.role))).toEqual(
-      // the home key and the pipeline keys are placed by the user, not by this layout
-      new Set(KEY_ROLES.filter((r) => r !== "home" && r !== "pipelines" && r !== "pipeline")),
+      // the home, pipeline and API credits keys are placed by the user, not by this layout
+      new Set(
+        KEY_ROLES.filter(
+          (r) => r !== "home" && r !== "pipelines" && r !== "pipeline" && r !== "credits",
+        ),
+      ),
     );
   });
 

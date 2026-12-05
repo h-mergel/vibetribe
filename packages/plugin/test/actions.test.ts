@@ -151,7 +151,7 @@ describe("registerActions", () => {
     const registered: VibeTribeAction[] = [];
     registerActions(new FakeDeck(), (a) => registered.push(a as VibeTribeAction));
     expect(registered.map((a) => a.manifestId)).toEqual(KEY_ROLES.map((r) => ACTION_UUIDS[r]));
-    expect(registered).toHaveLength(9);
+    expect(registered).toHaveLength(10);
   });
 
   it("wires each action to its own role", () => {

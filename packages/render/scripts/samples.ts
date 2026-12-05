@@ -393,6 +393,7 @@ export const CORE_SAMPLES: [string, Tile][] = [
   ["core-home-stale", { ...homeTile(HOME_MIX, calmDeck), health: "stale" }],
   ["core-home-down", { ...homeTile(HOME_MIX, calmDeck), health: "missing" }],
   ["core-back", { kind: "back" }],
+  ["core-credits", { kind: "credits" }],
   ...pipelineSamples(),
   [
     "core-status-expanded-alert",

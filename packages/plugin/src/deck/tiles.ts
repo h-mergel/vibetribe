@@ -407,5 +407,7 @@ export function tileFor(
       return pipelinesTile(state, ctx);
     case "pipeline":
       return pipelineTile(ctx.pipelineUnitOf?.(key.id) ?? null, state, ctx);
+    case "credits":
+      return { kind: "credits" };
   }
 }

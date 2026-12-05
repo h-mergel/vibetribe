@@ -18,6 +18,7 @@ export const NAMES = {
   home: "VibeTribe",
   pipelines: "Pipelines",
   pipeline: "Pipeline",
+  credits: "API Credits",
 };
 
 export const PAGE1_ID = "aaaaaaaa-0000-4000-8000-000000000001";

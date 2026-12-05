@@ -179,6 +179,9 @@ export class Deck {
       case "home":
         if (kind === "short") out.push(this.#homePress(key));
         break;
+      case "credits":
+        if (kind === "short") out.push({ type: "open_credits" });
+        break;
       case "pipelines":
       case "pipeline": {
         const cmd = pipelineKeyPress(key, kind, this.#state, this.#shown.sessionOf(id), now);

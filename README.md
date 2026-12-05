@@ -83,7 +83,7 @@ The origin is always in the bottom right: `WIN`, `WSL` or `REM`. Waiting time re
   <img src="docs/readme/deck.png" alt="A Stream Deck MK.2 with the ready-made profile, labelled: Back, inbox, limits, status, sessions that need you, and calm sessions" width="100%">
 </p>
 
-VibeTribe ships nine actions (category "VibeTribe"); the last two, **Pipelines** and **Pipeline**, belong to the optional [GitLab pipelines](#gitlab-pipelines-optional) and do nothing until you switch them on. Two ways to use the first seven:
+VibeTribe ships ten actions (category "VibeTribe"). **Pipelines** and **Pipeline** belong to the optional [GitLab pipelines](#gitlab-pipelines-optional) and do nothing until you switch them on; **API Credits** is a plain link key (see the table below). Two ways to use the other seven:
 
 **The live key and the ready-made profile (15-key Stream Deck hardware such as the MK.2, not Stream Deck Mobile or the Virtual Stream Deck).** Drag the action **VibeTribe** onto your main screen. It shows the logo's circle live, next to your own keys: the large top dot is the most urgent session waiting for you, in its state color; the other dots are further sessions by priority; a ring is a free place; the number in the center counts the waiting sessions. A red frame means the hub has a problem (a thin amber one: stale data); the status key says which. A press opens the plugin's ready-made profile with only VibeTribe keys, and its top-left **Back** key (a left arrow) returns you to the profile you came from:
 
@@ -111,6 +111,7 @@ Page 2  │ Slot 5 │ Slot 6 │ Slot 7 │ Slot 8
 | **5h / Week** | refresh the limit (at most every 120 s); while it shows `Sign in` or `Login 2d`, [sign in](#sign-in) | sign in while it shows `Sign in` or `Login 2d` |
 | **Extra** | open `claude.ai/settings/usage`; while it shows `Sign in`, [sign in](#sign-in) | sign in while it shows `Sign in` |
 | **Status** | show all sources for 5 s (four, or five with GitLab on) | open the debug page |
+| **API Credits** | open `platform.claude.com/dashboard`, where your API credit balance is (no API reports the balance, so the key shows no number) | – |
 
 Slots are stable: a session keeps its slot for as long as it lives. Sessions that need attention push calm ones out of the slots; anything that doesn't fit is counted on the inbox as `+N`. Add as many slot keys as you like – the plugin uses every one you place.
 

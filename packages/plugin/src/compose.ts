@@ -14,7 +14,7 @@ import type { DeckCommand, PressKind } from "./deck/press";
 import { openGitlabPage } from "./gitlab/open";
 import { InboxOpens } from "./jump/inbox-opens";
 import type { JumpOpener, JumpResult } from "./jump/opener";
-import { openWebPage, SIGN_IN_HELP_URL, USAGE_SETTINGS_URL } from "./web";
+import { openWebPage, PLATFORM_DASHBOARD_URL, SIGN_IN_HELP_URL, USAGE_SETTINGS_URL } from "./web";
 
 /**
  * Port to the deck hardware (spec §3.1 `DeckSurface`); the SDK adapter and the memory surface implement it.
@@ -262,6 +262,10 @@ export async function startVibeTribe(o: VibeTribeOptions): Promise<RunningVibeTr
         // same path as /debug: the Stream Deck app opens the page; headless only records it
         if (openWebPage(o.surface, USAGE_SETTINGS_URL, log))
           log(`open_usage: ${USAGE_SETTINGS_URL}`);
+        break;
+      case "open_credits":
+        if (openWebPage(o.surface, PLATFORM_DASHBOARD_URL, log))
+          log(`open_credits: ${PLATFORM_DASHBOARD_URL}`);
         break;
       case "open_sign_in":
         // the login window first; the instructions when there is no CLI to start

@@ -86,6 +86,16 @@ describe("home key", () => {
     expect(surface.alerts).toEqual([]);
   });
 
+  it("API credits key opens the platform dashboard through the surface", async () => {
+    const surface = new MemorySurface();
+    const lines: string[] = [];
+    const running = await start(lines, surface);
+    running.keyAppeared({ id: "api", role: "credits", device: "dev1", row: 0, column: 2 });
+    running.press("api", "short");
+    expect(surface.urls).toEqual(["https://platform.claude.com/dashboard"]);
+    expect(lines).toContain("open_credits: https://platform.claude.com/dashboard");
+  });
+
   it("no matching profile: logs it and shows the alert, never a silent failure", async () => {
     const surface = new MemorySurface();
     const lines: string[] = [];

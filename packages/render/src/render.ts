@@ -1,6 +1,6 @@
 import * as comfortable from "./comfortable";
 import * as compact from "./compact";
-import { back, home } from "./home";
+import { back, credits, home } from "./home";
 import type { RenderOptions, Tile, Variant } from "./model";
 import { pipelines } from "./pipelines";
 import { empty } from "./shared";
@@ -35,6 +35,8 @@ export function render(tile: Tile, options: RenderOptions = {}): string {
       return home(tile, thickFrame);
     case "back":
       return back();
+    case "credits":
+      return credits(variant === "compact" ? 0 : STROKE.text);
     case "pipelines":
       return pipelines(tile, thickFrame, variant === "compact" ? 0 : STROKE.text);
     case "pipeline":

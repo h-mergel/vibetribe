@@ -14,6 +14,7 @@ export const ACTION_UUIDS: Record<KeyRole, string> = {
   home: `${PLUGIN_UUID}.home`,
   pipelines: `${PLUGIN_UUID}.pipelines`,
   pipeline: `${PLUGIN_UUID}.pipeline`,
+  credits: `${PLUGIN_UUID}.credits`,
 };
 
 /** `Name` of the manifest's profile entry; `switchToProfile` takes exactly this string. */

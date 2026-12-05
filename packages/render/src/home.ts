@@ -2,7 +2,7 @@ import { clampNum } from "./labels";
 import type { HomeTile } from "./model";
 import { countSize, frame } from "./shared";
 import { n, svgDoc, text } from "./svg";
-import { C, HEALTH, STATES, STROKE } from "./theme";
+import { C, HEALTH, S, STATES, STROKE } from "./theme";
 
 /**
  * The logo as a live key: six dots on a circle (top first, then clockwise) as in
@@ -69,6 +69,18 @@ export function home(m: HomeTile, thickFrame: number): string {
     out += text("vt-count", 72, y, count, size, 700, C.ink, "middle");
   }
   return svgDoc(out);
+}
+
+/**
+ * The API credits key: "API" large, "Credits" under it, and an arrow up right for "opens a page".
+ * Same in both variants apart from the text stroke.
+ */
+export function credits(strokeText: number): string {
+  return svgDoc(
+    `<g id="vt-open-glyph"><path d="M96 30H114V48M114 30L94 50" fill="none" stroke="${C.muted}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>` +
+      text("vt-api", 72, 86, "API", S.count, 700, C.ink, "middle") +
+      text("vt-label", 72, 118, "Credits", S.meta, 400, C.muted, "middle", strokeText),
+  );
 }
 
 /** The key inside the bundled profile that leads back to the previous one: an arrow, nothing else. */

@@ -176,6 +176,21 @@
           "ShowTitle": false
         }
       ]
+    },
+    {
+      "UUID": "dev.h2k.vibetribe.credits",
+      "Name": "API Credits",
+      "Tooltip": "Opens the Claude platform dashboard with your API credit balance.",
+      "Icon": "imgs/actions/credits",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/keys/empty",
+          "ShowTitle": false
+        }
+      ]
     }
   ]
 }

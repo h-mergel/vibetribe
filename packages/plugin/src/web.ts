@@ -7,8 +7,18 @@ export const USAGE_SETTINGS_URL = "https://claude.ai/settings/usage";
 /** The README's sign-in instructions (limit keys that show "Sign in"). */
 export const SIGN_IN_HELP_URL = "https://github.com/h-mergel/vibetribe#sign-in";
 
+/**
+ * The Claude platform dashboard with the API credit balance (API credits key). No API tells the
+ * balance, so the key only opens this page.
+ */
+export const PLATFORM_DASHBOARD_URL = "https://platform.claude.com/dashboard";
+
 /** Web pages the plugin may open besides its own /debug page: exactly these, nothing derived. */
-const ALLOWED_WEB_URLS: ReadonlySet<string> = new Set([USAGE_SETTINGS_URL, SIGN_IN_HELP_URL]);
+const ALLOWED_WEB_URLS: ReadonlySet<string> = new Set([
+  USAGE_SETTINGS_URL,
+  SIGN_IN_HELP_URL,
+  PLATFORM_DASHBOARD_URL,
+]);
 
 /** Strict check right before a web page goes to the Stream Deck app. */
 export const isAllowedWebUrl = (url: string): boolean => ALLOWED_WEB_URLS.has(url);

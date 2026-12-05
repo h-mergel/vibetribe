@@ -129,6 +129,14 @@ export interface BackTile {
   kind: "back";
 }
 
+/**
+ * The key that opens the Claude platform dashboard (API credit balance): fixed words, no data.
+ * No API tells the remaining credit, so the key only leads there.
+ */
+export interface CreditsTile {
+  kind: "credits";
+}
+
 /** State of a GitLab branch unit as the tiles show it (pending and friends count as running). */
 export type PipelineTileState = "failed" | "manual" | "running" | "success" | "canceled";
 
@@ -187,6 +195,7 @@ export type Tile =
   | StatusTile
   | HomeTile
   | BackTile
+  | CreditsTile
   | PipelinesTile
   | PipelineTile;
 

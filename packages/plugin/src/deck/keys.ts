@@ -7,7 +7,8 @@ export type KeyRole =
   | "status"
   | "home"
   | "pipelines"
-  | "pipeline";
+  | "pipeline"
+  | "credits";
 
 export const KEY_ROLES: readonly KeyRole[] = [
   "slot",
@@ -19,6 +20,7 @@ export const KEY_ROLES: readonly KeyRole[] = [
   "home",
   "pipelines",
   "pipeline",
+  "credits",
 ];
 
 /** One visible key: the action instance id plus where it sits. */
