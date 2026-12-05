@@ -7,7 +7,7 @@ Stand: main `deb4529`. Quelle der Wahrheit ist der Code; Abweichungen der Doku s
 - VibeTribe ist ein Stream-Deck-Plugin (Elgato MK.2, 15 Tasten), das alle Claude-Code-Sessions eines Entwicklers auf einem Deck zeigt: lokal unter Windows, in WSL, im Code-Tab von Claude Desktop und Remote-Control-Sessions auf anderen Rechnern. Dazu 5h-Limit, Wochenlimit und Extra Usage.
 - Kernwert: **Wer braucht mich, seit wann, ein Druck springt hin.** Jede Kachel zeigt Zustand, Wartezeit und Herkunft; ein Tastendruck öffnet die Session in Claude Desktop.
 - Das Plugin ist selbst die Zentrale (Hub im Plugin-Prozess, `127.0.0.1`, Port 43710 oder ein Ersatzport); kein separater Dienst nötig.
-- Status: in Entwicklung, läuft auf dem Gerät des Autors; Autor/Namespace `h2k.dev`, Plugin-UUID `dev.h2k.vibetribe`, Version `1.0.1.0` (erste Marketplace-Fassung, kostenlos).
+- Status: im Elgato Marketplace veröffentlicht (1.0.1, kostenlos); Autor/Namespace `h2k.dev`, Plugin-UUID `dev.h2k.vibetribe`. Im Repo Version `1.1.0.0` mit GitLab-Pipelines (optional) und der Taste API Credits, zur Einreichung vorbereitet.
 
 ## 2. Funktionen für Nutzer
 
