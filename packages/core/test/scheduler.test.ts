@@ -26,6 +26,33 @@ describe("FrameScheduler", () => {
     expect(sent).toEqual(["state=s", "clock=c"]);
   });
 
+  it("sends pipeline frames last and only from what the reserve leaves", () => {
+    const { s, sent } = setup(10);
+    s.setReserve(8);
+    s.submit("pipe", "p", FRAME_PRIORITY.pipeline);
+    s.submit("work", "w", FRAME_PRIORITY.working);
+    s.submit("clock", "c", FRAME_PRIORITY.clock);
+    s.submit("breath", "b", FRAME_PRIORITY.breathe);
+    s.flush(0);
+    expect(sent).toEqual(["breath=b", "clock=c", "work=w"]);
+    s.flush(1_000);
+    expect(sent.at(-1)).toBe("pipe=p");
+  });
+
+  it("caps pipeline frames per rolling second; other low frames are not affected", () => {
+    const { s, sent } = setup(10);
+    s.setPipelineCap(2);
+    for (let i = 0; i < 4; i++) s.submit(`p${i}`, "img", FRAME_PRIORITY.pipeline);
+    s.submit("clock", "c", FRAME_PRIORITY.clock);
+    expect(s.flush(0)).toBe(3);
+    expect(sent).toEqual(["clock=c", "p0=img", "p1=img"]);
+    expect(s.flush(500)).toBe(0);
+    expect(s.flush(1_000)).toBe(2);
+    s.setPipelineCap(0);
+    s.submit("p0", "next", FRAME_PRIORITY.pipeline);
+    expect(s.flush(5_000)).toBe(0);
+  });
+
   it("skips images identical to the last sent one", () => {
     const { s, sent } = setup();
     s.submit("k", "a", FRAME_PRIORITY.state);

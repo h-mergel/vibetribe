@@ -1,0 +1,17 @@
+{
+  "id": 103,
+  "iid": 3,
+  "project_id": 7,
+  "sha": "bbbbbbbb",
+  "ref": "feat/a",
+  "status": "failed",
+  "source": "web",
+  "name": null,
+  "web_url": "https://gitlab.example.com/grp/app/-/pipelines/103",
+  "created_at": "2026-12-05T08:59:00.000Z",
+  "updated_at": "2026-12-05T09:00:06.000Z",
+  "started_at": "2026-12-05T08:59:10.000Z",
+  "finished_at": "2026-12-05T09:00:05.000Z",
+  "duration": 55,
+  "user": { "id": 1, "username": "h2k", "name": "h2k" }
+}

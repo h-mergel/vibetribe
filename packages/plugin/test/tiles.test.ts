@@ -1,12 +1,31 @@
 import {
+  GITLAB_NO_TOKEN,
+  GITLAB_NOT_FOUND,
+  GITLAB_SOURCE,
+  GITLAB_TLS_ERROR,
+  GITLAB_TOKEN_REJECTED,
+  type GitlabView,
   type HubState,
   INGRESS_TOKEN_MESSAGE,
   ingressPortError,
   SETUP_SOURCE,
+  type UnitView,
 } from "@vibetribe/hub";
+import type { PipelineTile } from "@vibetribe/render";
 import { describe, expect, it } from "vitest";
+import { contentSignature } from "../src/deck/frame";
 import type { KeyPlacement } from "../src/deck/keys";
-import { inboxView, statusAlert, statusTile, type TileContext, tileFor } from "../src/deck/tiles";
+import {
+  homeHealth,
+  inboxView,
+  pipelinesBlocked,
+  pipelinesTile,
+  pipelineTile,
+  statusAlert,
+  statusTile,
+  type TileContext,
+  tileFor,
+} from "../src/deck/tiles";
 import { hubState, view } from "./helpers";
 
 const key = (role: KeyPlacement["role"]): KeyPlacement => ({
@@ -378,5 +397,203 @@ describe("tileFor", () => {
     expect(tileFor(key("limit5h"), -1, stale5h, ctx({ timeZone: "UTC" }))).toMatchObject({
       note: "As of 12:34",
     });
+  });
+});
+
+describe("GitLab tiles", () => {
+  const NOW = 50 * 86_400_000;
+  const MIN = 60_000;
+  const unit = (over: Partial<UnitView> = {}): UnitView => ({
+    id: "1:branch:main",
+    projectId: 1,
+    projectName: "shop-api",
+    label: "main",
+    main: true,
+    own: false,
+    schedule: false,
+    state: "failed",
+    fixRunning: false,
+    seen: false,
+    since: NOW - 3 * MIN - 30_000,
+    target: { projectId: 1, pipelineId: 7, webUrl: "https://gitlab.example/p/7", failed: true },
+    ...over,
+  });
+  const gitlab = (over: Partial<GitlabView> = {}): GitlabView => ({
+    user: "h2k",
+    tokenExpiresAt: null,
+    units: [],
+    projects: [{ id: 1, name: "shop-api", error: null }],
+    ...over,
+  });
+  const claudeOk = {
+    "sessions:win": ok,
+    "sessions:wsl:Ubuntu": ok,
+    "sessions:remote": ok,
+    usage: ok,
+    ingress: ok,
+  };
+  const on = (
+    record: Partial<HubState["sources"][string]> = {},
+    view: Partial<GitlabView> = {},
+  ): HubState =>
+    hubState({
+      now: NOW,
+      sources: {
+        ...claudeOk,
+        [GITLAB_SOURCE]: { health: "ok", lastAt: NOW - MIN, error: null, ...record },
+      },
+      gitlab: gitlab(view),
+    });
+  const c = (): TileContext => ctx({ now: NOW, timeZone: "UTC" });
+
+  it("gitlab off leaves every Claude tile unchanged", () => {
+    const sessions = [view({ state: "needs_input", episodeSince: NOW - MIN, episodeSeen: false })];
+    const plain = hubState({ now: NOW, sessions, sources: claudeOk, gitlab: null });
+    const stray = hubState({
+      now: NOW,
+      sessions,
+      sources: {
+        ...claudeOk,
+        [GITLAB_SOURCE]: { health: "missing", lastAt: null, error: GITLAB_TOKEN_REJECTED },
+      },
+      gitlab: null,
+    });
+    for (const role of ["status", "home", "limit5h", "limitWeek", "extra"] as const)
+      expect(tileFor(key(role), -1, stray, c())).toEqual(tileFor(key(role), -1, plain, c()));
+    expect(statusTile(stray, true)).toEqual(statusTile(plain, true));
+    expect(statusTile(stray).rows.map((r) => r.source)).toEqual(["WIN", "WSL", "REM", "LIM"]);
+  });
+
+  it("the CI row appears only when GitLab is on and never frames the Claude live key", () => {
+    const down = on({ health: "missing", error: GITLAB_TOKEN_REJECTED });
+    expect(statusTile(down).rows).toEqual([
+      { source: "WIN", health: "ok" },
+      { source: "WSL", health: "ok" },
+      { source: "REM", health: "ok" },
+      { source: "LIM", health: "ok" },
+      { source: "CI", health: "missing" },
+    ]);
+    expect(statusAlert(down)).toBeNull();
+    expect(homeHealth(down)).toBe("ok");
+    expect(tileFor(key("home"), -1, down, c())).toMatchObject({ health: "ok" });
+    expect(statusTile(on()).rows.at(-1)).toEqual({ source: "CI", health: "ok" });
+  });
+
+  it("GitLab health: a token problem is down, old data or a token about to expire is stale", () => {
+    const health = (s: HubState) => pipelinesTile(s, c()).health;
+    expect(health(on())).toBe("ok");
+    expect(health(on({ error: GITLAB_TOKEN_REJECTED, health: "missing" }))).toBe("missing");
+    expect(health(on({ error: GITLAB_NO_TOKEN, health: "missing", lastAt: null }))).toBe("missing");
+    // a network error alone does not frame the key until the data is 5 min old
+    expect(health(on({ error: "network error", health: "missing" }))).toBe("ok");
+    expect(health(on({ error: "network error", lastAt: NOW - 6 * MIN }))).toBe("stale");
+    expect(health(on({ lastAt: NOW - 6 * MIN, health: "stale" }))).toBe("stale");
+    expect(health(on({}, { tokenExpiresAt: NOW + 6 * 86_400_000 }))).toBe("stale");
+    expect(health(on({}, { tokenExpiresAt: NOW + 8 * 86_400_000 }))).toBe("ok");
+    // the CI row says the same
+    expect(statusTile(on({ error: "network error", lastAt: NOW - 6 * MIN })).rows.at(-1)).toEqual({
+      source: "CI",
+      health: "stale",
+    });
+  });
+
+  it("GitLab health: a TLS error is down at once, but asks for no token", () => {
+    const tls = on({ error: GITLAB_TLS_ERROR, health: "missing", lastAt: null });
+    expect(pipelinesTile(tls, c())).toEqual({
+      kind: "pipelines",
+      top: null,
+      others: [],
+      overflow: 0,
+      health: "missing",
+    });
+    expect(statusTile(tls).rows.at(-1)).toEqual({ source: "CI", health: "missing" });
+    expect(homeHealth(tls)).toBe("ok");
+    expect(pipelinesBlocked(tls, NOW)).toBe(false);
+    expect(pipelineTile(null, tls, c())).toEqual({ kind: "empty" });
+    // with data from before, a TLS error is down too, not only stale
+    expect(pipelinesTile(on({ error: GITLAB_TLS_ERROR }), c()).health).toBe("missing");
+    // any other network error: stale after 5 min, never down
+    expect(pipelinesTile(on({ error: "network error", lastAt: NOW - 6 * MIN }), c()).health).toBe(
+      "stale",
+    );
+    expect(pipelinesTile(on({ error: "timeout", lastAt: null }), c()).health).toBe("stale");
+  });
+
+  it("the live key puts the most urgent unit on top, five more around it and counts the rest", () => {
+    const units = [
+      unit({ id: "a" }),
+      ...["running", "manual", "success", "canceled", "running", "running", "success"].map((s, i) =>
+        unit({ id: `u${i}`, state: s as UnitView["state"] }),
+      ),
+    ];
+    const t = pipelinesTile(on({}, { units }), c());
+    expect(t.top?.state).toBe("failed");
+    expect(t.top?.level).toBeLessThan(1);
+    expect(t.others).toEqual(["running", "manual", "success", "canceled", "running"]);
+    expect(t.overflow).toBe(2);
+    expect(t.note ?? null).toBeNull();
+    const seen = pipelinesTile(on({}, { units: [unit({ seen: true })] }), c());
+    expect(seen.top).toEqual({ state: "failed" });
+    expect(pipelinesTile(hubState({ now: NOW }), c())).toEqual({
+      kind: "pipelines",
+      top: null,
+      others: [],
+      overflow: 0,
+      note: "GitLab off",
+    });
+    expect(pipelinesTile(on({ error: GITLAB_TOKEN_REJECTED }), c())).toMatchObject({
+      note: "Set token",
+      health: "missing",
+    });
+  });
+
+  it("the pipeline key shows its unit, breathing only while failed and unseen", () => {
+    const s = on();
+    expect(pipelineTile(unit({ own: true }), s, c())).toEqual({
+      kind: "pipeline",
+      project: "shop-api",
+      label: "main",
+      own: true,
+      schedule: false,
+      state: "failed",
+      fixRunning: false,
+      since: "3 min",
+      level: expect.any(Number),
+      note: null,
+    });
+    expect(pipelineTile(unit({ seen: true }), s, c())).not.toHaveProperty("level");
+    expect(pipelineTile(unit({ state: "running" }), s, c())).not.toHaveProperty("level");
+    expect(pipelineTile(null, s, c())).toEqual({ kind: "empty" });
+  });
+
+  it("the pipeline key notes: GitLab off, Set token, Not found, As of", () => {
+    expect(pipelineTile(null, hubState({ now: NOW }), c())).toMatchObject({ note: "GitLab off" });
+    expect(pipelineTile(unit(), on({ error: GITLAB_TOKEN_REJECTED }), c())).toMatchObject({
+      note: "Set token",
+    });
+    expect(pipelineTile(null, on({ error: GITLAB_TOKEN_REJECTED }), c())).toMatchObject({
+      note: "Set token",
+    });
+    const gone = on({}, { projects: [{ id: 1, name: "shop-api", error: GITLAB_NOT_FOUND }] });
+    expect(pipelineTile(unit(), gone, c())).toMatchObject({ note: "Not found" });
+    // NOW is midnight UTC: data 6 min old is "As of 23:54"
+    const old = on({ lastAt: NOW - 6 * MIN, error: "network error" });
+    expect(pipelineTile(unit(), old, c())).toMatchObject({ note: "As of 23:54" });
+    expect(pipelineTile(unit(), on({ lastAt: NOW - 4 * MIN }), c())).toMatchObject({ note: null });
+  });
+
+  it("the content signature ignores breath and clock of the GitLab tiles", () => {
+    const asKey = (t: ReturnType<typeof pipelineTile>): PipelineTile => {
+      if (t.kind !== "pipeline") throw new Error("expected a pipeline tile");
+      return t;
+    };
+    const a = asKey(pipelineTile(unit(), on(), c()));
+    const b = asKey(pipelineTile(unit(), on(), ctx({ now: NOW + 1_700, timeZone: "UTC" })));
+    expect(contentSignature({ ...b, since: "4 min" })).toBe(contentSignature(a));
+    const live = pipelinesTile(on({}, { units: [unit()] }), c());
+    expect(contentSignature({ ...live, top: { state: "failed", level: 0.35 } })).toBe(
+      contentSignature({ ...live, top: { state: "failed", level: 1 } }),
+    );
+    expect(contentSignature({ ...a, state: "running" })).not.toBe(contentSignature(a));
   });
 });

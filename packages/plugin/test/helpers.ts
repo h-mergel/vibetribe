@@ -44,6 +44,7 @@ export function hubState(over: Partial<HubState> = {}): HubState {
     },
     sources: {},
     recent: [],
+    gitlab: null,
     invalidEnvelopes: 0,
     ...over,
   };

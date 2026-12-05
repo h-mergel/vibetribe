@@ -9,6 +9,7 @@ export type PressKind = "short" | "long";
  * `open_usage` asks for the claude.ai usage settings page (Extra key), `open_sign_in` for the
  * sign-in instructions (a limit key that shows "Sign in"). `switch_profile` without a profile
  * returns to the previous one; `no_profile` is a home key on a device without a bundled profile.
+ * `open_pipeline` opens the GitLab pipeline of a unit (spec §6), `pipeline_seen` marks it seen.
  */
 export type DeckCommand =
   | { type: "jump"; session: SessionView; url: string; markSeen: boolean }
@@ -20,7 +21,9 @@ export type DeckCommand =
   | { type: "open_usage" }
   | { type: "open_sign_in" }
   | { type: "switch_profile"; keyId: string; device: string; profile?: string }
-  | { type: "no_profile"; keyId: string; device: string };
+  | { type: "no_profile"; keyId: string; device: string }
+  | { type: "open_pipeline"; unitId: string }
+  | { type: "pipeline_seen"; unitId: string };
 
 /** Spec §4.4 (c): a long press is ≥ 600 ms. */
 export const LONG_PRESS_MS = 600;

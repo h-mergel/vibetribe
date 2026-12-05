@@ -135,6 +135,14 @@ export function backgroundFilePorts(path: string): BackgroundPorts {
   };
 }
 
+/** %APPDATA%\vibetribe\pipelines.json: the GitLab units and seen marks, same handling as background.json. */
+export function pipelinesFilePorts(
+  env: NodeJS.ProcessEnv = process.env,
+  home = homedir(),
+): BackgroundPorts {
+  return backgroundFilePorts(join(dataDirOf(env, home), "pipelines.json"));
+}
+
 /** The ingress token `setup` wrote; null when setup has not run on this Windows user. */
 export function readHubToken(home = homedir()): string | null {
   try {

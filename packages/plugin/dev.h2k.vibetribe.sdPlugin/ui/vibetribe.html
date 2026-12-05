@@ -36,6 +36,19 @@
         font: inherit;
         cursor: pointer;
       }
+      ul {
+        margin: 4px 0;
+        padding-left: 18px;
+      }
+      li button {
+        margin: 0 0 0 8px;
+      }
+      input[type="text"],
+      input[type="password"] {
+        flex: 1;
+        min-width: 0;
+      }
+      .failed,
       #message.failed {
         color: #ff8a80;
       }
@@ -64,6 +77,29 @@
       <p>Adds the same hooks to ~/.claude/settings.json inside WSL (with a backup); starts the distribution if it is stopped. Needs Node.js 20 or later there. Set up Windows first.</p>
       <button type="button" id="installWsl">Set up in WSL</button>
       <button type="button" id="removeWsl">Remove from WSL</button>
+    </section>
+    <section id="gitlab">
+      <label><input type="checkbox" id="glEnabled" /> <strong>GitLab pipelines</strong></label>
+      <button type="button" id="glRemoveToken">Remove token</button>
+      <div id="glBody" hidden>
+        <p id="glState"></p>
+        <p id="glError" class="failed" hidden></p>
+        <label>Address <input type="text" id="glOrigin" placeholder="https://gitlab.com" spellcheck="false" /></label>
+        <p id="glOriginNote" hidden>Changing the address removes the saved token</p>
+        <p id="glOriginError" class="failed" hidden>Use an https address</p>
+        <p>Projects</p>
+        <ul id="glProjects"></ul>
+        <label>
+          <input type="text" id="glProject" placeholder="group/project" spellcheck="false" />
+          <button type="button" id="glAdd">Add</button>
+        </label>
+        <p>Token (a personal access token with read_api)</p>
+        <label>
+          <input type="password" id="glToken" autocomplete="off" />
+          <button type="button" id="glSave">Save token</button>
+        </label>
+        <p id="glMessage"></p>
+      </div>
     </section>
     <section>
       <p id="message"></p>
@@ -96,6 +132,123 @@
         const send = (event, payload) =>
           socket.send(JSON.stringify({ event, action, context: uuid, payload }));
         const ask = (setup) => send("sendToPlugin", { setup });
+        const toGitlab = (request) => send("sendToPlugin", { gitlab: request });
+        const GITLAB = "gitlab";
+        const DEFAULT_ORIGIN = "https://gitlab.com";
+        const TOKEN_STATES = {
+          none: "No token saved.",
+          rejected: "GitLab rejected the token.",
+          not_saved: "Token not saved.",
+        };
+        let glView = null;
+        let shownOrigin = "";
+        const currentOrigin = () => pending?.origin ?? settings[GITLAB]?.origin ?? glView?.origin ?? DEFAULT_ORIGIN;
+        // the address as an https origin, or null
+        const parseOrigin = (text) => {
+          try {
+            const url = new URL(text.trim());
+            return url.protocol === "https:" ? url.origin : null;
+          } catch {
+            return null;
+          }
+        };
+        // The plugin writes global settings too (projects, remove token), so a cached copy may be
+        // stale. Every write asks for the settings first and merges on the fresh reply. One pending
+        // patch at a time; a newer value for the same field wins. Nothing is written before the
+        // first reply has arrived.
+        let loaded = false;
+        let pending = null;
+        const applyPending = () => {
+          if (!pending) return;
+          const { preferPinned, enabled, origin } = pending;
+          pending = null;
+          const gitlab = { ...settings[GITLAB] };
+          if (enabled !== undefined) gitlab.enabled = enabled;
+          if (origin !== undefined) gitlab.origin = origin;
+          settings = { ...settings };
+          if (preferPinned !== undefined) settings[KEY] = preferPinned;
+          if (enabled !== undefined || origin !== undefined) settings[GITLAB] = gitlab;
+          socket.send(JSON.stringify({ event: "setGlobalSettings", context: uuid, payload: settings }));
+        };
+        const queueWrite = (patch) => {
+          pending = { ...pending, ...patch };
+          if (loaded) socket.send(JSON.stringify({ event: "getGlobalSettings", context: uuid }));
+        };
+        // only gitlab.enabled / gitlab.origin (and preferPinned) are ever written
+        const writeGitlab = queueWrite;
+        const showSwitch = () => {
+          $("glBody").hidden = !$("glEnabled").checked;
+        };
+        const showOriginNote = () => {
+          const text = $("glOrigin").value.trim();
+          $("glOriginNote").hidden = text === "" || text === currentOrigin();
+        };
+        const showGitlab = (view) => {
+          glView = view;
+          $("glEnabled").checked = view.enabled;
+          showSwitch();
+          if ($("glOrigin").value === shownOrigin) $("glOrigin").value = view.origin;
+          shownOrigin = view.origin;
+          $("glOriginError").hidden = true;
+          showOriginNote();
+          const expires = view.tokenExpiresAt === null ? "" : new Date(view.tokenExpiresAt).toISOString().slice(0, 10);
+          $("glState").textContent =
+            view.token === "ok"
+              ? `Signed in as ${view.user ?? "unknown"}.${expires ? ` Token expires on ${expires}.` : ""}`
+              : (TOKEN_STATES[view.token] ?? "");
+          // the line above already explains a missing or rejected token
+          const error = view.token === "ok" ? view.error : null;
+          $("glError").hidden = !error;
+          $("glError").textContent = error ? `Connection: ${error}` : "";
+          $("glProjects").replaceChildren(
+            ...view.projects.map((project) => {
+              const item = document.createElement("li");
+              item.textContent = project.error
+                ? `${project.name || project.id}: ${project.error}`
+                : `${project.name} (${project.defaultBranch})`;
+              const remove = document.createElement("button");
+              remove.type = "button";
+              remove.textContent = "Remove";
+              remove.onclick = () => toGitlab({ type: "remove-project", id: project.id });
+              item.append(remove);
+              return item;
+            }),
+          );
+          $("glMessage").textContent = view.message?.text ?? "";
+          $("glMessage").className = view.message && !view.message.ok ? "failed" : "";
+        };
+        const commitOrigin = () => {
+          const text = $("glOrigin").value.trim();
+          if (text === "" || text === currentOrigin()) {
+            $("glOriginError").hidden = true;
+            showOriginNote();
+            return;
+          }
+          const origin = parseOrigin(text);
+          $("glOriginError").hidden = origin !== null;
+          if (origin === null) return;
+          if (origin === currentOrigin()) {
+            $("glOrigin").value = origin;
+            showOriginNote();
+            return;
+          }
+          $("glOrigin").value = origin;
+          writeGitlab({ origin });
+          shownOrigin = origin;
+          $("glOriginNote").hidden = true;
+        };
+        const saveToken = () => {
+          const token = $("glToken").value;
+          if (token === "") return;
+          $("glToken").value = "";
+          toGitlab({ type: "token", token });
+        };
+        const addProject = () => {
+          const path = $("glProject").value.trim();
+          if (path === "") return;
+          $("glProject").value = "";
+          toGitlab({ type: "add-project", path });
+        };
         $("pinned").hidden = action !== SLOT;
         $("home").hidden = action !== HOME;
         $("homeText").textContent = info.payload?.settings?.back
@@ -105,6 +258,7 @@
           socket.send(JSON.stringify({ event: registerEvent, uuid }));
           socket.send(JSON.stringify({ event: "getGlobalSettings", context: uuid }));
           ask("refresh");
+          toGitlab({ type: "refresh" });
         };
         const show = (view) => {
           $("windows").textContent = STATES[view.windows] ?? STATES.missing;
@@ -124,14 +278,38 @@
         };
         socket.onmessage = (message) => {
           const data = JSON.parse(message.data);
-          if (data.event === "sendToPropertyInspector") show(data.payload);
+          if (data.event === "sendToPropertyInspector") {
+            if (data.payload?.gitlab) showGitlab(data.payload.gitlab);
+            else show(data.payload);
+          }
           if (data.event !== "didReceiveGlobalSettings") return;
           settings = data.payload?.settings ?? {};
+          loaded = true;
+          applyPending();
           box.checked = settings[KEY] !== false;
+          $("glEnabled").checked = settings[GITLAB]?.enabled === true;
+          showSwitch();
+        };
+        $("glEnabled").onchange = () => {
+          showSwitch();
+          writeGitlab({ enabled: $("glEnabled").checked });
+        };
+        $("glOrigin").oninput = showOriginNote;
+        $("glOrigin").onblur = commitOrigin;
+        $("glOrigin").onkeydown = (e) => {
+          if (e.key === "Enter") commitOrigin();
+        };
+        $("glSave").onclick = saveToken;
+        $("glToken").onkeydown = (e) => {
+          if (e.key === "Enter") saveToken();
+        };
+        $("glRemoveToken").onclick = () => toGitlab({ type: "remove-token" });
+        $("glAdd").onclick = addProject;
+        $("glProject").onkeydown = (e) => {
+          if (e.key === "Enter") addProject();
         };
         box.onchange = () => {
-          settings = { ...settings, [KEY]: box.checked };
-          socket.send(JSON.stringify({ event: "setGlobalSettings", context: uuid, payload: settings }));
+          queueWrite({ preferPinned: box.checked });
         };
         $("install").onclick = () => ask("install");
         $("remove").onclick = () => ask("remove");

@@ -8,7 +8,7 @@ import { C, HEALTH, STATES, STROKE } from "./theme";
  * The logo as a live key: six dots on a circle (top first, then clockwise) as in
  * imgs/plugin/marketplace.svg, moved down so that all of it stays inside the safe area.
  */
-const DOWN = 2;
+export const DOWN = 2;
 const DOTS: readonly { cx: number; cy: number; r: number }[] = [
   { cx: 72, cy: 26, r: 18 },
   { cx: 111.8, cy: 49, r: 13 },
@@ -19,30 +19,49 @@ const DOTS: readonly { cx: number; cy: number; r: number }[] = [
 ];
 
 /** The count sits between the left and the right dots. */
-const COUNT_LEFT = 47;
-const COUNT_RIGHT = 97;
+export const COUNT_LEFT = 47;
+export const COUNT_RIGHT = 97;
 const CAP_HEIGHT = 0.73;
 
-function dot(i: number, color: string | null, level = 1): string {
+function dot(prefix: string, i: number, color: string | null, level = 1): string {
   const d = DOTS[i] ?? { cx: 0, cy: 0, r: 0 };
   const at = `cx="${d.cx}" cy="${d.cy + DOWN}"`;
   const circle =
     color === null
       ? `<circle ${at} r="${n(d.r - STROKE.frameThin / 2)}" fill="none" stroke="${C.line}" stroke-width="${STROKE.frameThin}"/>`
       : `<circle ${at} r="${d.r}" fill="${color}"${level < 1 ? ` fill-opacity="${n(level)}"` : ""}/>`;
-  return `<g id="vt-home-glyph-${i}">${circle}</g>`;
+  return `<g id="${prefix}-${i}">${circle}</g>`;
+}
+
+/**
+ * The six dots: the top one in `top` (with its breath level), the others clockwise; a missing
+ * colour draws an empty ring. `prefix` names the groups (`vt-home-glyph-0` …).
+ */
+export function dotRing(
+  prefix: string,
+  top: { color: string; level?: number } | null,
+  others: readonly string[],
+): string {
+  let out = top ? dot(prefix, 0, top.color, top.level) : dot(prefix, 0, null);
+  for (let i = 1; i < DOTS.length; i++) out += dot(prefix, i, others[i - 1] ?? null);
+  return out;
+}
+
+/** Frame of a live key: stale thin amber, missing thick red, nothing otherwise. */
+export function healthFrame(health: HomeTile["health"], thickFrame: number): string {
+  if (health === "missing") return frame("thick", C[HEALTH.missing.color], thickFrame);
+  if (health === "stale") return frame("thin", C[HEALTH.stale.color], thickFrame);
+  return "";
 }
 
 /** Same tokens in both variants; `thickFrame` is the variant's thick frame width. */
 export function home(m: HomeTile, thickFrame: number): string {
-  let out = "";
-  if (m.health === "missing") out += frame("thick", C[HEALTH.missing.color], thickFrame);
-  else if (m.health === "stale") out += frame("thin", C[HEALTH.stale.color], thickFrame);
-  out += m.top ? dot(0, C[STATES[m.top.state].color], m.top.level) : dot(0, null);
-  for (let i = 1; i < DOTS.length; i++) {
-    const state = m.others[i - 1];
-    out += dot(i, state ? C[STATES[state].color] : null);
-  }
+  let out = healthFrame(m.health, thickFrame);
+  out += dotRing(
+    "vt-home-glyph",
+    m.top && { color: C[STATES[m.top.state].color], level: m.top.level },
+    m.others.map((s) => C[STATES[s].color]),
+  );
   if (m.waiting > 0) {
     const count = clampNum(m.waiting);
     const size = countSize(count, "", COUNT_LEFT, COUNT_RIGHT);

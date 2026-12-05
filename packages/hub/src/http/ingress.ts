@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { type Envelope, parseEnvelope } from "@vibetribe/protocol";
 import type { HubState } from "../state";
+import { stateJson } from "./debug";
 import { type DeckMirror, readMirror, renderKeysHtml } from "./keys";
 
 export const MAX_BODY = 65_536;
@@ -109,7 +110,7 @@ export function createIngress(o: IngressOptions): {
           "content-security-policy": DEBUG_CSP,
         });
       if (url === "/debug/state.json")
-        return reply(res, 200, JSON.stringify(o.state()), "application/json");
+        return reply(res, 200, stateJson(o.state()), "application/json");
       if (url === "/debug/keys")
         return reply(res, 200, renderKeysHtml(readMirror(o.mirror)), "text/html; charset=utf-8", {
           "content-security-policy": DEBUG_CSP,

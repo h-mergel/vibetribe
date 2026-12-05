@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ import {
   ACTION_UUIDS,
   BUNDLED_PROFILE,
   BUNDLED_PROFILE_DEVICE_TYPE,
+  PIPELINES_PROFILE,
   PLUGIN_UUID,
 } from "../src/ids";
 import { NAMES } from "./profile-fixture";
@@ -109,6 +111,18 @@ describe("bundled profile", () => {
     expect(new Set(actions.map(([, e]) => e.ActionID)).size).toBe(15);
   });
 
+  it("the Claude profile keeps the bytes and ids installed users already have", () => {
+    // Computed at 7a16971, before the second profile; a change here re-ids an installed profile.
+    expect(createHash("sha256").update(zip(entries)).digest("hex")).toBe(
+      "4cc7ef0c986221d2b49b4015b988ed05531e78aaf5b0c51707c1b5f21a4f1f97",
+    );
+    expect(profileRoot).toBe("Profiles/42B65F57-BF96-5D06-A727-0FA77F616452.sdProfile");
+    expect(profile.Pages.Pages[0]).toBe("90ddd642-75ba-56b5-aefa-58d2aba318a9");
+    expect(content.Controllers[0]?.Actions?.["0,0"]?.ActionID).toBe(
+      "f2dd4185-efc2-519e-ad95-c722ab1a2495",
+    );
+  });
+
   it("the same input gives the same bytes", () => {
     expect(zip(bundledProfileEntries(MANIFEST)).equals(zip(entries))).toBe(true);
   });
@@ -121,12 +135,78 @@ describe("bundled profile", () => {
     const dir = mkdtempSync(join(tmpdir(), "vt-profile-"));
     try {
       const written = writeBundledProfile(dir, MANIFEST);
-      expect(written).toBe(join(dir, `${BUNDLED_PROFILE}.streamDeckProfile`));
-      const back = unzip(readFileSync(written));
+      expect(written[0]).toBe(join(dir, `${BUNDLED_PROFILE}.streamDeckProfile`));
+      const back = unzip(readFileSync(written[0] ?? ""));
       expect([...back.keys()]).toEqual(entries.map((e) => e.name));
       for (const e of entries)
         expect(back.get(e.name)?.equals(e.data ?? Buffer.alloc(0))).toBe(true);
       expect(entries.filter((e) => !e.data).every((e) => e.name.endsWith("/"))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("pipelines profile", () => {
+  const pEntries = bundledProfileEntries(MANIFEST, PIPELINES_PROFILE);
+  const pJson = (name: string): unknown => {
+    const e = pEntries.find((x) => x.name === name);
+    if (!e) throw new Error(`no ${name}`);
+    return JSON.parse(e.data?.toString("utf8") ?? "");
+  };
+  const pManifestName = pEntries.find((e) =>
+    /^Profiles\/[^/]+\.sdProfile\/manifest\.json$/.test(e.name),
+  )?.name;
+  const pRoot = pManifestName?.replace("/manifest.json", "") ?? "";
+  const pProfile = pJson(pManifestName ?? "") as {
+    Name: string;
+    Pages: { Default: string; Pages: string[] };
+  };
+  const pContent = checkPage(
+    pJson(`${pRoot}/Profiles/${(pProfile.Pages.Pages[0] ?? "").toUpperCase()}/manifest.json`),
+    "content",
+  );
+
+  it("the pipelines profile has back and status where the Claude profile has them and 13 pipeline keys", () => {
+    const lines = describePage(pContent);
+    expect(lines).toHaveLength(15);
+    expect(lines[0]).toBe(`0,0  ${ACTION_UUIDS.home}  VibeTribe`);
+    expect(lines).toContain(`0,1  ${ACTION_UUIDS.status}  Status`);
+    const pipelineKeys = lines.filter((l) => l.includes(`  ${ACTION_UUIDS.pipeline}  `));
+    expect(pipelineKeys).toHaveLength(13);
+    expect(lines.filter((l) => l.includes(ACTION_UUIDS.pipelines))).toHaveLength(0);
+    const backEntry = pContent.Controllers[0]?.Actions?.["0,0"];
+    expect(backEntry?.Settings).toEqual({ back: true });
+    expect(
+      Object.entries(pContent.Controllers[0]?.Actions ?? {}).filter(
+        ([, e]) => (e.Settings as { back?: boolean }).back,
+      ),
+    ).toHaveLength(1);
+    expect(pProfile.Name).toBe("VibeTribe Pipelines");
+  });
+
+  it("shares no profile, page or key id with the Claude profile", () => {
+    const ids = (list: { name: string }[]) => new Set(list.map((e) => e.name));
+    const claudeNames = ids(entries);
+    for (const n of ids(pEntries))
+      if (n.endsWith("/manifest.json")) expect(claudeNames.has(n)).toBe(false);
+    const keyIds = (p: {
+      Controllers: { Actions: Record<string, { ActionID: string }> | null }[];
+    }) => Object.values(p.Controllers[0]?.Actions ?? {}).map((e) => e.ActionID);
+    const overlap = keyIds(pContent as never).filter((i) => keyIds(content as never).includes(i));
+    expect(overlap).toEqual([]);
+  });
+
+  it("writes both profiles named after their manifest entries", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vt-profile-"));
+    try {
+      const written = writeBundledProfile(dir, MANIFEST);
+      expect(written).toEqual([
+        join(dir, `${BUNDLED_PROFILE}.streamDeckProfile`),
+        join(dir, "profiles", "VibeTribe Pipelines.streamDeckProfile"),
+      ]);
+      const back = unzip(readFileSync(written[1] ?? ""));
+      expect([...back.keys()]).toEqual(pEntries.map((e) => e.name));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -139,16 +219,30 @@ describe("bundled profile entry", () => {
     Profiles: unknown[];
   };
 
-  it("names the file the build writes, for the device the code checks; installs and switches only on a press", () => {
+  it("names the files the build writes, for the device the code checks; installs and switches only on a press", () => {
+    const flags = {
+      DeviceType: BUNDLED_PROFILE_DEVICE_TYPE,
+      Readonly: false,
+      DontAutoSwitchWhenInstalled: true,
+      AutoInstall: false,
+    };
     expect(manifest.Profiles).toEqual([
-      {
-        Name: BUNDLED_PROFILE,
-        DeviceType: BUNDLED_PROFILE_DEVICE_TYPE,
-        Readonly: false,
-        DontAutoSwitchWhenInstalled: true,
-        AutoInstall: false,
-      },
+      { Name: BUNDLED_PROFILE, ...flags },
+      { Name: PIPELINES_PROFILE, ...flags },
     ]);
+  });
+
+  it("the manifest lists both pipeline actions and the second profile", () => {
+    const actions = (
+      manifest as unknown as { Actions: { UUID: string; Name: string; Tooltip: string }[] }
+    ).Actions;
+    expect(actions.find((a) => a.UUID === ACTION_UUIDS.pipelines)).toMatchObject({
+      Name: "Pipelines",
+      Tooltip: "GitLab pipelines at a glance",
+    });
+    expect(actions.find((a) => a.UUID === ACTION_UUIDS.pipeline)?.Name).toBe("Pipeline");
+    expect(manifest.Profiles).toHaveLength(2);
+    expect(PIPELINES_PROFILE).toBe("profiles/VibeTribe Pipelines");
   });
 
   it("the package keeps it: .sdignore does not name it", () => {

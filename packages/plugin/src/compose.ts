@@ -11,6 +11,7 @@ import { DEFAULT_VARIANT, VARIANTS, type Variant } from "@vibetribe/render";
 import { DEFAULT_MAX_FRAMES, Deck } from "./deck/deck";
 import type { KeyPlacement } from "./deck/keys";
 import type { DeckCommand, PressKind } from "./deck/press";
+import { openGitlabPage } from "./gitlab/open";
 import { InboxOpens } from "./jump/inbox-opens";
 import type { JumpOpener, JumpResult } from "./jump/opener";
 import { openWebPage, SIGN_IN_HELP_URL, USAGE_SETTINGS_URL } from "./web";
@@ -67,6 +68,11 @@ export interface RunningVibeTribe extends DeckController {
    * Desktop pinned nothing.
    */
   setPreferPinned(on: boolean): void;
+  /**
+   * The configured GitLab origin (`https://host[:port]`); pipeline keys open pages only there.
+   * Null, and until the first call: nothing is opened.
+   */
+  setGitlabOrigin(origin: string | null): void;
   stop(): Promise<void>;
 }
 
@@ -188,6 +194,58 @@ export async function startVibeTribe(o: VibeTribeOptions): Promise<RunningVibeTr
     }
   };
 
+  let gitlabOrigin: string | null = null;
+  /** Runs one step of a pipeline press; a failure leaves only fixed words in the log. */
+  const step = async (what: string, fn: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      await fn();
+      return true;
+    } catch {
+      log(`${what} failed`);
+      return false;
+    }
+  };
+  /**
+   * Spec §6: the failed job (or the pipeline), opened only on the configured origin; seen once the
+   * open call is made, then the unit is asked again. The address never reaches the log.
+   */
+  const openPipeline = async (unitId: string): Promise<void> => {
+    const gitlab = running.gitlab;
+    if (gitlab === null) {
+      log("open_pipeline: GitLab off");
+      return;
+    }
+    let url: string | null;
+    try {
+      url = await gitlab.targetUrl(unitId);
+    } catch {
+      log("open_pipeline target failed");
+      return;
+    }
+    if (url === null) {
+      log("open_pipeline: no target");
+      return;
+    }
+    let opened: boolean;
+    try {
+      opened = !stopped && openGitlabPage(o.surface, url, gitlabOrigin ?? "", log);
+    } catch {
+      log("open_pipeline open failed");
+      return;
+    }
+    if (!opened) return;
+    await step("open_pipeline seen", () => gitlab.seen(unitId));
+    await step("open_pipeline refresh", () => gitlab.refreshUnit(unitId));
+  };
+  const pipelineSeen = async (unitId: string): Promise<void> => {
+    const gitlab = running.gitlab;
+    if (gitlab === null) {
+      log("pipeline_seen: GitLab off");
+      return;
+    }
+    await step("pipeline_seen", () => gitlab.seen(unitId));
+  };
+
   const execute = (cmd: DeckCommand): void => {
     switch (cmd.type) {
       case "seen":
@@ -215,7 +273,7 @@ export async function startVibeTribe(o: VibeTribeOptions): Promise<RunningVibeTr
         o.surface.switchProfile(cmd.keyId, cmd.device, cmd.profile);
         break;
       case "no_profile":
-        log(`home key ${cmd.keyId}: no bundled profile for device ${cmd.device}`);
+        log(`key ${cmd.keyId}: no bundled profile for device ${cmd.device}`);
         o.surface.showAlert(cmd.keyId);
         break;
       case "jump":
@@ -233,6 +291,12 @@ export async function startVibeTribe(o: VibeTribeOptions): Promise<RunningVibeTr
         else log(`inbox landed on ${cmd.session.id}; not seen, the jump ${last ?? "did not run"}`);
         break;
       }
+      case "open_pipeline":
+        void openPipeline(cmd.unitId);
+        break;
+      case "pipeline_seen":
+        void pipelineSeen(cmd.unitId);
+        break;
     }
   };
   const run = (cmds: DeckCommand[]): void => {
@@ -287,6 +351,9 @@ export async function startVibeTribe(o: VibeTribeOptions): Promise<RunningVibeTr
         log(`prefer pinned sessions: ${on ? "on" : "off"}`);
         refresh();
       }),
+    setGitlabOrigin: (origin) => {
+      gitlabOrigin = origin;
+    },
     stop: () => {
       stopping ??= (async () => {
         stopped = true;

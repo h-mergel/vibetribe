@@ -85,6 +85,21 @@ describe("VibeTribeAction", () => {
     ]);
   });
 
+  it("the pipeline live key reports its device type, pipeline keys do not", () => {
+    const deck = new FakeDeck();
+    const coordinates = { row: 0, column: 1 };
+    new VibeTribeAction("pipelines", deck).onWillAppear(
+      ev<WillAppearEvent>({ coordinates, deviceType: 7, settings: { back: true } }),
+    );
+    new VibeTribeAction("pipeline", deck).onWillAppear(
+      ev<WillAppearEvent>({ id: "k2", coordinates, deviceType: 0 }),
+    );
+    expect(deck.appeared).toEqual([
+      { id: "k1", role: "pipelines", device: "dev1", row: 0, column: 1, deviceType: 7 },
+      { id: "k2", role: "pipeline", device: "dev1", row: 0, column: 1 },
+    ]);
+  });
+
   it("skips multi-action children, keys without coordinates and non-keys", () => {
     const { a, deck } = setup();
     a.onWillAppear(ev<WillAppearEvent>({ coordinates: { row: 0, column: 0 }, multi: true }));
@@ -136,7 +151,7 @@ describe("registerActions", () => {
     const registered: VibeTribeAction[] = [];
     registerActions(new FakeDeck(), (a) => registered.push(a as VibeTribeAction));
     expect(registered.map((a) => a.manifestId)).toEqual(KEY_ROLES.map((r) => ACTION_UUIDS[r]));
-    expect(registered).toHaveLength(7);
+    expect(registered).toHaveLength(9);
   });
 
   it("wires each action to its own role", () => {

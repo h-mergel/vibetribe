@@ -2,7 +2,8 @@
  * `pnpm drift` (in WSL): checks, read-only and without spending tokens, whether the undocumented
  * interfaces VibeTribe relies on still look the way the code expects. One line per assumption
  * (`ok`, `changed: …`, `skipped: …`), exit code 1 on drift. Never prints titles, ids, contents
- * or tokens. Run it after updates of Claude Desktop, Claude Code, Windows or WSL.
+ * or tokens; the GitLab part runs only when GitLab is on. Run it after updates of Claude Desktop,
+ * Claude Code, Windows or WSL.
  */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -34,6 +35,7 @@ import {
 } from "@vibetribe/hub";
 import { DEFAULT_PORT } from "@vibetribe/protocol";
 import { execText } from "../../reporter/src/setup/detect";
+import { gitlabDrift, readGitlabSettings } from "./gitlab-drift";
 import {
   checkPluginFolder,
   checkWindowsSessions,
@@ -92,6 +94,7 @@ async function main(): Promise<CheckResult[]> {
   const pins = await readDesktopPins(desktopConfigFiles(dirs), read);
   results.push(...checkHubState(port === null ? null : await hubState(port), pins));
   results.push(checkPluginFolder(roamingDirOf({}, win)));
+  results.push(...(await gitlabDrift({ settings: readGitlabSettings(), home: win })));
   return results;
 }
 

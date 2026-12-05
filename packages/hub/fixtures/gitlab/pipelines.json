@@ -1,0 +1,54 @@
+[
+  {
+    "id": 104,
+    "iid": 4,
+    "project_id": 7,
+    "sha": "aaaaaaaa",
+    "ref": "main",
+    "status": "pending",
+    "source": "push",
+    "name": null,
+    "web_url": "https://gitlab.example.com/grp/app/-/pipelines/104",
+    "created_at": "2026-12-05T10:00:00.000Z",
+    "updated_at": "2026-12-05T10:01:00.000Z"
+  },
+  {
+    "id": 103,
+    "iid": 3,
+    "project_id": 7,
+    "sha": "bbbbbbbb",
+    "ref": "feat/a",
+    "status": "skipped",
+    "source": "web",
+    "name": null,
+    "web_url": "https://gitlab.example.com/grp/app/-/pipelines/103",
+    "created_at": "2026-12-05T08:59:00.000Z",
+    "updated_at": "2026-12-05T09:00:00.000Z"
+  },
+  {
+    "id": 102,
+    "iid": 2,
+    "project_id": 7,
+    "sha": "cccccccc",
+    "ref": "refs/merge-requests/3/head",
+    "status": "manual",
+    "source": "merge_request_event",
+    "name": null,
+    "web_url": "https://gitlab.example.com/grp/app/-/pipelines/102",
+    "created_at": "2026-12-05T07:59:00.000Z",
+    "updated_at": "2026-12-05T08:00:00.000Z"
+  },
+  {
+    "id": 101,
+    "iid": 1,
+    "project_id": 7,
+    "sha": "dddddddd",
+    "ref": "main",
+    "status": "success",
+    "source": "schedule",
+    "name": "nightly",
+    "web_url": "https://gitlab.example.com/grp/app/-/pipelines/101",
+    "created_at": "2026-12-05T06:59:00.000Z",
+    "updated_at": "2026-12-05T07:00:30.000Z"
+  }
+]

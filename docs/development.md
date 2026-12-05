@@ -36,7 +36,7 @@ All commands run from the repo root, in the Linux environment that holds the rep
 |---|---|
 | `pnpm --filter @vibetribe/reporter build` | Bundles the reporter to `packages/reporter/dist/reporter.mjs` (one file, `node:` imports only) |
 | `pnpm hub:build` | Bundles the hub to `packages/hub/dist/hub.mjs` |
-| `pnpm plugin:build` | Bundles the plugin to `packages/plugin/dev.h2k.vibetribe.sdPlugin/bin/plugin.js` and generates the bundled profile `profiles/VibeTribe.streamDeckProfile` (git-ignored, `scripts/bundled-profile.ts`) |
+| `pnpm plugin:build` | Bundles the plugin to `packages/plugin/dev.h2k.vibetribe.sdPlugin/bin/plugin.js` and generates the bundled profiles `profiles/VibeTribe.streamDeckProfile` and `profiles/VibeTribe Pipelines.streamDeckProfile` (git-ignored, `scripts/bundled-profile.ts`) |
 | `pnpm plugin:pack` | Builds, runs `streamdeck validate`, packs to `dist/dev.h2k.vibetribe.streamDeckPlugin` and writes Maker Console media to `dist/marketplace/`; with DejaVu Sans installed it also refreshes `docs/readme/setup.png`. The thumbnail and `gallery-1-deck` need the official MK.2 image (`VIBETRIBE_DEVICE_IMAGE`, default `assets-local/mk2-front.png`); without it the command still packs and names what it skipped |
 
 ## On the real machine (consent)
@@ -49,7 +49,7 @@ All commands run from the repo root, in the Linux environment that holds the rep
 
 ## Read-only check
 
-`pnpm drift` checks, read-only and without a model call, whether the undocumented interfaces still look the way the code reads them: Desktop folder, pins, Desktop session files, session files on Windows and WSL, credentials, session list, usage, ports, port file, the running hub and the plugin folder. One line per assumption (`ok`, `changed: …`, `skipped: …`), exit 1 on drift, never titles, ids, content or tokens. Run it after each update of Claude Desktop, Claude Code, Windows or WSL, and whenever pins, "seen" or jumps silently stop working. It needs no consent.
+`pnpm drift` checks, read-only and without a model call, whether the undocumented interfaces still look the way the code reads them: Desktop folder, pins, Desktop session files, session files on Windows and WSL, credentials, session list, usage, ports, port file, the running hub, the plugin folder and GitLab. The GitLab line always says `gitlab: skipped: settings not readable`: Stream Deck keeps the plugin's global settings in its own store, which nothing outside the plugin can read, so the three GitLab requests are never checked from here. Known gap: the hub's hourly in-process check does not cover GitLab either, so a changed GitLab API only shows as errors on the pipeline keys and the CI row. One line per assumption (`ok`, `changed: …`, `skipped: …`), exit 1 on drift, never titles, ids, content or tokens. Run it after each update of Claude Desktop, Claude Code, Windows or WSL, and whenever pins, "seen" or jumps silently stop working. It needs no consent.
 
 ## Debugging
 

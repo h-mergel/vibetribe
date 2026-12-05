@@ -12,6 +12,8 @@ export const ACTION_UUIDS: Record<KeyRole, string> = {
   extra: `${PLUGIN_UUID}.extra`,
   status: `${PLUGIN_UUID}.status`,
   home: `${PLUGIN_UUID}.home`,
+  pipelines: `${PLUGIN_UUID}.pipelines`,
+  pipeline: `${PLUGIN_UUID}.pipeline`,
 };
 
 /** `Name` of the manifest's profile entry; `switchToProfile` takes exactly this string. */
@@ -19,3 +21,6 @@ export const BUNDLED_PROFILE = "profiles/VibeTribe";
 
 /** `DeviceType` of that entry: 0 is the 15-key Stream Deck. Other devices have no profile. */
 export const BUNDLED_PROFILE_DEVICE_TYPE = 0;
+
+/** `Name` of the second bundled profile (spec §4.3), where the pipeline live key leads. */
+export const PIPELINES_PROFILE = "profiles/VibeTribe Pipelines";

@@ -1,4 +1,13 @@
-export type KeyRole = "slot" | "inbox" | "limit5h" | "limitWeek" | "extra" | "status" | "home";
+export type KeyRole =
+  | "slot"
+  | "inbox"
+  | "limit5h"
+  | "limitWeek"
+  | "extra"
+  | "status"
+  | "home"
+  | "pipelines"
+  | "pipeline";
 
 export const KEY_ROLES: readonly KeyRole[] = [
   "slot",
@@ -8,6 +17,8 @@ export const KEY_ROLES: readonly KeyRole[] = [
   "extra",
   "status",
   "home",
+  "pipelines",
+  "pipeline",
 ];
 
 /** One visible key: the action instance id plus where it sits. */
@@ -17,7 +28,7 @@ export interface KeyPlacement {
   device: string;
   row: number;
   column: number;
-  /** home keys: the SDK's device type, which decides whether a profile exists for the device */
+  /** home and pipeline live keys: the SDK's device type, which decides whether a profile exists */
   deviceType?: number;
   /** home keys: the instance setting of the key inside the bundled profile that leads back */
   back?: boolean;
@@ -38,21 +49,88 @@ export const HIDDEN_RELEASE_MS = 60_000;
 export const KEYS_SETTLE_MS = 500;
 
 /**
- * Visible keys by id, plus a stable slot numbering (spec §6.3: a session keeps its slot).
- * A slot key gets its index at the first sight of its id; the index never changes afterwards:
- * not when the key moves (re-add with new coordinates), not when it disappears, not when other
- * keys appear before it. Initial indexes therefore follow willAppear order. Only `forgetIndex`
- * releases an index; the next new slot key takes the lowest released one, so the numbering stays
- * as small as the number of slot keys in use.
+ * Stable indexes for the keys of one role (spec §6.3: a session keeps its slot). A key gets its
+ * index at the first sight of its id; the index never changes afterwards: not when the key moves
+ * (re-add with new coordinates), not when it disappears, not when other keys appear before it.
+ * Initial indexes therefore follow willAppear order. Only `forget` releases an index; the next new
+ * key takes the lowest released one, so the numbering stays as small as the number of keys in use.
  */
-export class KeyRegistry {
-  readonly #keys = new Map<string, KeyPlacement>();
+class IndexBook {
+  readonly #role: KeyRole;
+  readonly #keys: ReadonlyMap<string, KeyPlacement>;
   readonly #indexById = new Map<string, number>();
   readonly #idByIndex = new Map<number, string>();
   readonly #released = new Set<number>();
-  /** slot index -> since when its key is hidden */
+  /** index -> since when its key is hidden */
   readonly #hiddenSince = new Map<number, number>();
   #nextIndex = 0;
+
+  constructor(role: KeyRole, keys: ReadonlyMap<string, KeyPlacement>) {
+    this.#role = role;
+    this.#keys = keys;
+  }
+
+  /** A key of any role became visible: index it if it is one of ours. */
+  shown(p: KeyPlacement): void {
+    this.#hiddenSince.delete(this.indexOf(p.id));
+    if (p.role === this.#role && !this.#indexById.has(p.id)) {
+      const index = this.#released.size > 0 ? Math.min(...this.#released) : this.#nextIndex++;
+      this.#released.delete(index);
+      this.#indexById.set(p.id, index);
+      this.#idByIndex.set(index, p.id);
+    }
+  }
+
+  hidden(id: string, now: number): void {
+    const index = this.indexOf(id);
+    if (index >= 0 && !this.#hiddenSince.has(index)) this.#hiddenSince.set(index, now);
+  }
+
+  releaseHidden(now: number): number[] {
+    const released: number[] = [];
+    for (const [index, since] of this.#hiddenSince) {
+      if (now - since <= HIDDEN_RELEASE_MS) continue;
+      this.#hiddenSince.delete(index);
+      if (this.forget(index)) released.push(index);
+    }
+    return released;
+  }
+
+  get count(): number {
+    return this.#nextIndex;
+  }
+
+  indexOf(id: string): number {
+    return this.#indexById.get(id) ?? -1;
+  }
+
+  isVisible(index: number): boolean {
+    const id = this.#idByIndex.get(index);
+    return id !== undefined && this.#keys.get(id)?.role === this.#role;
+  }
+
+  visibleIndexes(): number[] {
+    return [...this.#idByIndex.keys()].filter((i) => this.isVisible(i)).sort((a, b) => a - b);
+  }
+
+  forget(index: number): boolean {
+    const id = this.#idByIndex.get(index);
+    if (id === undefined || this.isVisible(index)) return false;
+    this.#idByIndex.delete(index);
+    this.#indexById.delete(id);
+    this.#released.add(index);
+    return true;
+  }
+}
+
+/**
+ * Visible keys by id, plus two stable numberings: one for session slot keys and one for pipeline
+ * keys (IndexBook). The two never share an index or affect each other.
+ */
+export class KeyRegistry {
+  readonly #keys = new Map<string, KeyPlacement>();
+  readonly #slots = new IndexBook("slot", this.#keys);
+  readonly #pipelines = new IndexBook("pipeline", this.#keys);
   #changedAt = Number.NEGATIVE_INFINITY;
 
   /** False while keys may still be coming and going; a clock set back does not hold it up. */
@@ -69,33 +147,27 @@ export class KeyRegistry {
     if (!isGrid(p.row) || !isGrid(p.column)) return false;
     this.#changedAt = now;
     this.#keys.set(p.id, { ...p });
-    this.#hiddenSince.delete(this.slotIndexOf(p.id));
-    if (p.role === "slot" && !this.#indexById.has(p.id)) {
-      const index = this.#released.size > 0 ? Math.min(...this.#released) : this.#nextIndex++;
-      this.#released.delete(index);
-      this.#indexById.set(p.id, index);
-      this.#idByIndex.set(index, p.id);
-    }
+    this.#slots.shown(p);
+    this.#pipelines.shown(p);
     return true;
   }
 
-  /** The key is no longer visible; its slot index is kept until `releaseHidden`. */
+  /** The key is no longer visible; its index is kept until `releaseHidden` (`releaseHiddenPipelines`). */
   remove(id: string, now: number): void {
     this.#changedAt = now;
     this.#keys.delete(id);
-    const index = this.slotIndexOf(id);
-    if (index >= 0 && !this.#hiddenSince.has(index)) this.#hiddenSince.set(index, now);
+    this.#slots.hidden(id, now);
+    this.#pipelines.hidden(id, now);
   }
 
-  /** Releases (`forgetIndex`) the indexes whose key is hidden longer than HIDDEN_RELEASE_MS; returns them. */
+  /** Releases (`forgetIndex`) the slot indexes whose key is hidden longer than HIDDEN_RELEASE_MS; returns them. */
   releaseHidden(now: number): number[] {
-    const released: number[] = [];
-    for (const [index, since] of this.#hiddenSince) {
-      if (now - since <= HIDDEN_RELEASE_MS) continue;
-      this.#hiddenSince.delete(index);
-      if (this.forgetIndex(index)) released.push(index);
-    }
-    return released;
+    return this.#slots.releaseHidden(now);
+  }
+
+  /** The same for pipeline indexes. */
+  releaseHiddenPipelines(now: number): number[] {
+    return this.#pipelines.releaseHidden(now);
   }
 
   get(id: string): KeyPlacement | undefined {
@@ -109,36 +181,45 @@ export class KeyRegistry {
 
   /** Highest slot index ever assigned plus one; never shrinks (released indexes are reused). */
   get slotCount(): number {
-    return this.#nextIndex;
+    return this.#slots.count;
   }
 
   /** Stable 0-based slot index of a slot key (visible or not), -1 for unknown, forgotten and non-slot keys. */
   slotIndexOf(id: string): number {
-    return this.#indexById.get(id) ?? -1;
+    return this.#slots.indexOf(id);
   }
 
-  /** True while the key owning this index is currently visible. */
+  /** True while the key owning this slot index is currently visible. */
   isVisibleIndex(index: number): boolean {
-    const id = this.#idByIndex.get(index);
-    return id !== undefined && this.#keys.get(id)?.role === "slot";
+    return this.#slots.isVisible(index);
   }
 
   /** Indexes of currently visible slot keys, ascending (assign new sessions only to these). */
   visibleSlotIndexes(): number[] {
-    return [...this.#idByIndex.keys()].filter((i) => this.isVisibleIndex(i)).sort((a, b) => a - b);
+    return this.#slots.visibleIndexes();
   }
 
   /**
-   * Release the index of a hidden key (its session has been given back). Returns false for
+   * Release the index of a hidden slot key (its session has been given back). Returns false for
    * visible or unknown indexes. The next new slot key, the same id included, may take it.
    */
   forgetIndex(index: number): boolean {
-    const id = this.#idByIndex.get(index);
-    if (id === undefined || this.isVisibleIndex(index)) return false;
-    this.#idByIndex.delete(index);
-    this.#indexById.delete(id);
-    this.#released.add(index);
-    return true;
+    return this.#slots.forget(index);
+  }
+
+  /** Highest pipeline index ever assigned plus one. */
+  get pipelineCount(): number {
+    return this.#pipelines.count;
+  }
+
+  /** Stable 0-based index of a pipeline key, -1 for any other key. */
+  pipelineIndexOf(id: string): number {
+    return this.#pipelines.indexOf(id);
+  }
+
+  /** Indexes of currently visible pipeline keys, ascending. */
+  visiblePipelineIndexes(): number[] {
+    return this.#pipelines.visibleIndexes();
   }
 }
 

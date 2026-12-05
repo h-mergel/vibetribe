@@ -3,16 +3,23 @@ import { join } from "node:path";
 import streamDeck from "@elgato/streamdeck";
 import {
   createFileLog,
+  createGitlabClient,
   dataDirOf,
   isProcessAlive,
+  pipelinesFilePorts,
   windowsHubConfig,
   wslDistro,
   wslHome,
   wslIsRunning,
 } from "@vibetribe/hub";
+import { isObj } from "@vibetribe/protocol";
 import { ensureToken } from "@vibetribe/reporter/setup";
 import { registerActions } from "./actions";
 import { parseMaxFrames, parseVariant, type RunningVibeTribe, startVibeTribe } from "./compose";
+import { GitlabController } from "./gitlab/controller";
+import { followGitlab, GITLAB_SETTINGS_KEY } from "./gitlab/settings";
+import { GitlabTokenStore, nodeTokenFs, powershellRunner } from "./gitlab/token-store";
+import { onInspectorMessage } from "./inspector-router";
 import { createRundll32Opener } from "./jump/opener";
 import { watchParent } from "./parent";
 import { createSdkSurface } from "./sdk/surface";
@@ -106,13 +113,59 @@ try {
     now: Date.now,
     log,
   });
+  const gitlab = new GitlabController({
+    hub: running.hub,
+    tokens: new GitlabTokenStore({
+      path: join(home, ".vibetribe", "gitlab-token"),
+      run: powershellRunner(),
+      fs: nodeTokenFs(),
+      log,
+    }),
+    storage: pipelinesFilePorts(),
+    publish: (view) =>
+      void streamDeck.ui
+        .sendToPropertyInspector({ gitlab: view })
+        .catch(() => log("gitlab view not sent")),
+    // only the GitLab part changes; everything else the inspector saved stays as it is
+    writeSettings: async (s) => {
+      const current = await streamDeck.settings.getGlobalSettings();
+      await streamDeck.settings.setGlobalSettings({
+        ...(isObj(current) ? current : {}),
+        [GITLAB_SETTINGS_KEY]: s,
+      });
+    },
+    client: (origin, token) => createGitlabClient({ origin, token }),
+    log,
+  });
+  gitlab.watch();
   setup.refresh();
   registerActions(app);
-  streamDeck.ui.onSendToPlugin((ev) => void setup.handle(ev.payload));
-  streamDeck.ui.onDidAppear(() => setup.refresh());
+  // spec §8: one way in for the inspector, routed by message kind; payloads are never logged
+  streamDeck.ui.onSendToPlugin((ev) =>
+    onInspectorMessage(
+      ev,
+      {
+        setup: (p) => void setup.handle(p),
+        gitlab: (p) => void gitlab.handle(p),
+      },
+      log,
+    ),
+  );
+  streamDeck.ui.onDidAppear(() => {
+    setup.refresh();
+    void gitlab.handle({ type: "refresh" });
+  });
   await streamDeck.connect();
   started = true;
   followPreferPinned(streamDeck.settings, (on) => app?.setPreferPinned(on), log);
+  followGitlab(
+    streamDeck.settings,
+    (s) => {
+      app?.setGitlabOrigin(s.origin);
+      void gitlab.apply(s);
+    },
+    log,
+  );
   // Stream Deck does not always stop its plugins: an orphan would hold the hub port
   watchParent(process.ppid, isProcessAlive, () => {
     log("Stream Deck is gone: stopping");

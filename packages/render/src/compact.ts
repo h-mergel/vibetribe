@@ -2,7 +2,8 @@ import { isWaitingState } from "@vibetribe/core";
 import { glyph } from "./glyphs";
 import { clampNum, clockParts, detailLabel, FLASH_TEXT, isInactiveNote } from "./labels";
 import { cleanTitle, fit, textWidth, wrap } from "./metrics";
-import type { ExtraTile, InboxTile, SlotTile, StatusTile } from "./model";
+import type { ExtraTile, InboxTile, PipelineTile, SlotTile, StatusTile } from "./model";
+import { pipelineKey } from "./pipelines";
 import {
   amountOf,
   amountSize,
@@ -193,15 +194,29 @@ export function extra(m: ExtraTile): string {
 export function status(m: StatusTile): string {
   let out = "";
   if (m.alert) out += frame("thick", C.error, 1);
-  const ys = m.alert ? [30, 54, 78, 102] : [33, 60, 87, 114];
-  m.rows.slice(0, 4).forEach((r, i) => {
+  // a fifth row (CI, only while GitLab is on) tightens the rows; with the alert also the glyphs
+  const five = m.rows.length > 4;
+  const ys = m.alert
+    ? five
+      ? [26, 46, 66, 86, 106]
+      : [30, 54, 78, 102]
+    : five
+      ? [29, 52, 75, 98, 121]
+      : [33, 60, 87, 114];
+  const gs = five && m.alert ? 18 : 20;
+  m.rows.slice(0, 5).forEach((r, i) => {
     const h = HEALTH[r.health];
     const y = ys[i] ?? 0;
     const src = escapeXml(r.source);
     const wordFill = r.health === "off" ? C.faint : r.health === "ok" ? C.muted : C.ink;
     out +=
       `<g id="vt-status-${src}" data-health="${escapeXml(r.health)}">` +
-      glyph(h.glyph, C[h.color], { id: `vt-status-glyph-${src}`, x: 10, y: y - 16, size: 20 }) +
+      glyph(h.glyph, C[h.color], {
+        id: `vt-status-glyph-${src}`,
+        x: 10,
+        y: y - (gs === 20 ? 16 : 15),
+        size: gs,
+      }) +
       text(`vt-status-label-${src}`, 38, y, r.source, S.meta, 700, C[h.label]) +
       text(
         `vt-status-word-${src}`,
@@ -228,3 +243,20 @@ export function status(m: StatusTile): string {
     );
   return svgDoc(out);
 }
+
+/** Pipeline key: the slot's header and footer lines, the project on the title line. */
+export const pipeline = (m: PipelineTile): string =>
+  pipelineKey(m, {
+    m: 10,
+    max: SAFE.max,
+    glyph: { x: 10, y: 10, size: 28 },
+    word: { x: 42, y: 31 },
+    titleY: 64,
+    titleSizes: [S.title, S.min],
+    labelY: 88,
+    footY: 127,
+    fix: { cx: SAFE.max - 6, cy: 24 },
+    thickFrame: STROKE.frameThick,
+    tint,
+    strokeText: 0,
+  });

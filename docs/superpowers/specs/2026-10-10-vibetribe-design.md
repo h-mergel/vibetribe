@@ -43,6 +43,8 @@ Beobachtung auf dem Zielrechner: Fast alle Sessions laufen über Claude Desktop 
 - Mac-Agent als launchd-Dienst (lokales Relais und Lebenszeichen) (nicht umgesetzt, Plan 5)
 - Debug-Seite, Debug-JSON, Simulator, PNG-Galerie aller Kacheln
 
+Optional und standardmäßig ausgeschaltet: GitLab-Pipelines als weitere Quelle im Hub, mit eigener Live-Taste, eigenen Tasten und einem zweiten Profil. Sie berühren die Claude-Tasten nicht. Entwurf: [GitLab-Pipelines (Design)](2026-12-05-gitlab-pipelines-design.md), Entscheidung: ADR 0013.
+
 ### 2.2 Bewusst nicht in v1
 
 - Freigaben (Allow/Deny) und Antworten auf Rückfragen am Deck

@@ -83,7 +83,7 @@ The origin is always in the bottom right: `WIN`, `WSL` or `REM`. Waiting time re
   <img src="docs/readme/deck.png" alt="A Stream Deck MK.2 with the ready-made profile, labelled: Back, inbox, limits, status, sessions that need you, and calm sessions" width="100%">
 </p>
 
-VibeTribe ships seven actions (category "VibeTribe"). Two ways to use them:
+VibeTribe ships nine actions (category "VibeTribe"); the last two, **Pipelines** and **Pipeline**, belong to the optional [GitLab pipelines](#gitlab-pipelines-optional) and do nothing until you switch them on. Two ways to use the first seven:
 
 **The live key and the ready-made profile (15-key Stream Deck hardware such as the MK.2, not Stream Deck Mobile or the Virtual Stream Deck).** Drag the action **VibeTribe** onto your main screen. It shows the logo's circle live, next to your own keys: the large top dot is the most urgent session waiting for you, in its state color; the other dots are further sessions by priority; a ring is a free place; the number in the center counts the waiting sessions. A red frame means the hub has a problem (a thin amber one: stale data); the status key says which. A press opens the plugin's ready-made profile with only VibeTribe keys, and its top-left **Back** key (a left arrow) returns you to the profile you came from:
 
@@ -110,11 +110,39 @@ Page 2  │ Slot 5 │ Slot 6 │ Slot 7 │ Slot 8
 | **Inbox** | jump to the most urgent session, again within 5 s for the next (`2/3`) | acknowledge all `Done` |
 | **5h / Week** | refresh the limit (at most every 120 s); while it shows `Sign in` or `Login 2d`, [sign in](#sign-in) | sign in while it shows `Sign in` or `Login 2d` |
 | **Extra** | open `claude.ai/settings/usage`; while it shows `Sign in`, [sign in](#sign-in) | sign in while it shows `Sign in` |
-| **Status** | show all four sources for 5 s | open the debug page |
+| **Status** | show all sources for 5 s (four, or five with GitLab on) | open the debug page |
 
 Slots are stable: a session keeps its slot for as long as it lives. Sessions that need attention push calm ones out of the slots; anything that doesn't fit is counted on the inbox as `+N`. Add as many slot keys as you like – the plugin uses every one you place.
 
 **Pinned sessions:** with *Prefer pinned sessions* on (click a slot key in the Stream Deck app; the checkbox is in its settings, on by default), sessions pinned in Claude Desktop's sidebar win a slot over unpinned ones in the same state, and alarms push out unpinned sessions first. A running session still beats a pinned one that is idle.
+
+## GitLab pipelines (optional)
+
+VibeTribe can also show your GitLab pipelines. It is **off by default**: while it is off, no GitLab code runs, nothing is requested, no token is read, and the Claude keys look exactly as before. The Claude keys and the status key's Claude health never depend on GitLab.
+
+**Switch it on**
+
+1. Click any VibeTribe key in the Stream Deck app. Every VibeTribe action has the switch **GitLab pipelines** in its settings.
+2. The address is `https://gitlab.com` unless you change it (an `https` address only). Changing it removes the saved token, because a token is bound to the address it was entered for.
+3. Create a personal access token in GitLab (Preferences, Access tokens) and give it the scope `read_api`. VibeTribe only reads, so a token with more rights is not needed. If keys still ask for a token, the troubleshooting table below says what to do.
+4. Paste the token into the settings and click **Save token**. It is encrypted with Windows DPAPI for your user account (`%USERPROFILE%\.vibetribe\gitlab-token`); there is no plaintext copy, and it is never shown again, logged or put in the Stream Deck settings. The settings show who you are signed in as and when the token expires.
+5. Add up to 20 projects by path (for example `group/app`). The settings show each project or the reason it was refused.
+6. **Remove token** (in the settings of every VibeTribe key) deletes the token and switches GitLab off again.
+
+**Place the keys.** Drag the action **Pipelines** onto your main page, next to your own keys, like the VibeTribe live key. It shows the six most urgent pipelines as dots (red failed, amber waiting for a manual step, blue running, calm green, grey canceled) and counts the rest as `+N`. Pressing it opens the second ready-made profile, **VibeTribe Pipelines** (15-key hardware, added on your first press like the first profile); its top-left **Back** key is the **VibeTribe** action and returns you, into the **VibeTribe** profile if the live key sits there. You place the live key yourself; the Claude profile is not changed.
+
+| Key | Short press | Long press (≥ 600 ms) |
+|---|---|---|
+| **Pipelines** | open the profile **VibeTribe Pipelines** (its `Back` key is the **VibeTribe** action) | – |
+| **Pipeline** | open the pipeline; a failed one opens its first failed job. Counts as seen | mark as seen, no jump |
+
+**What it shows.** For every project you added: the main branch, plus your own pipelines in those projects (merge request pipelines as `!42`, scheduled runs apart from pushes). A failed pipeline breathes red until you have seen it and then stays red until a newer pipeline of the same branch is green; while a fix is running it stays red and says so. A manual step is calm amber and does not breathe. Your own green, manual or canceled pipelines go away after an hour, your own red ones when their branch is deleted or their merge request is merged or closed, and otherwise three days after you have **seen** them; a red one you have not seen yet stays. Your own tag pipelines (a release you tagged) show under the tag name and go like your other pipelines; only the branch and merge request check does not apply to them. The status key gets a `CI` row only while GitLab is on, and it never turns the Claude keys red or amber. Pipelines of other people and child pipelines are not shown.
+
+**Warnings.** The live key shows a red frame while the token is missing, rejected or expired, and an amber frame when the data is old or the token runs out within 7 days (the settings show the date). While two or more Claude sessions are breathing, pipeline keys may pause updating for a moment; Claude keys always come first.
+
+**What it requests.** Polling over HTTPS to the address you set, with your token as `Authorization: Bearer`, no redirects, every 30 s while something runs and every 3 min otherwise. The hub has no public address, so webhooks are not an option ([ADR 0013](docs/adr/0013-gitlab-pipelines-as-hub-source.md)). Pressing a key only ever opens an `https` page on that same address.
+
+**Limits.** A GitLab server with a company certificate is not supported yet: the Node.js runtime of Stream Deck does not use the Windows certificate store, so the connection fails: no data arrives, the pipeline keys stay empty, the CI row and the live key's frame are red (down), and the settings show `TLS error`. gitlab.com and servers with a public certificate work. VibeTribe cannot start, retry or cancel pipelines.
 
 ## How it fits together
 
@@ -251,6 +279,7 @@ Logs live in `%APPDATA%\vibetribe\logs\` (rotated, never containing tokens).
 - both over HTTPS to `api.anthropic.com`, no redirects
 - token refresh: when the token has expired, at most once an hour, your own `claude` CLI runs `claude -p /cost` (no model call) and renews its credentials
 - only when you run them: `pnpm drift` makes one GET to each of the two endpoints; `pnpm e2e:live --spend-tokens` starts one short Claude session on Haiku (capped at $0.05)
+- only if you switch on [GitLab pipelines](#gitlab-pipelines-optional): read-only REST calls over HTTPS to the one address you set, with your own token, no redirects; the token is stored encrypted with Windows DPAPI
 - nothing else: no telemetry, no prompts, no content
 
 </td>
@@ -312,6 +341,13 @@ One line must end in `claude.exe`. These are not enough, and the limit keys fall
 | `Login 2d` in amber on 5h and Week | The login runs out in that time | Press the key and sign in again ([Sign in](#sign-in)) |
 | `As of 14:32` | The last usage data is older than 15 min | Usually temporary; short-press the key to refresh (at most every 120 s) |
 | A slot shows `No link` | The session has no deep link (e.g. CLI in a terminal) | Expected – only sessions Claude Desktop knows can be opened |
+| `GitLab off` on a pipeline key | The switch **GitLab pipelines** is off | Turn it on in the settings of any VibeTribe key ([GitLab pipelines](#gitlab-pipelines-optional)). **Remove token** also switches it off |
+| `Set token` on the pipeline keys | No token is saved, GitLab rejected it, or the saved one was bound to another address | Save a token with the scope `read_api`. If the keys show `Set token` again right after saving, the token lacks `read_api` or has expired: create a new one |
+| `Not found` on a pipeline key | GitLab does not know that project for your token (renamed, moved, or no access) | Remove it in the settings and add it again with its current path. The other projects keep running |
+| `As of 14:32` on a pipeline key | The last GitLab data is older than 5 min (network, 5xx, or GitLab asks for a slower pace) | Usually temporary; VibeTribe retries with growing pauses, up to 10 min. The live key has an amber frame meanwhile |
+| Amber frame on the pipeline live key, a date in the settings | The token runs out in less than 7 days | Create a new token and save it |
+| The pipeline keys stay empty and the settings show `TLS error` | The GitLab server's certificate (often a company certificate) is not trusted by Stream Deck's Node.js ([limits](#gitlab-pipelines-optional)) | Not solvable in the plugin yet |
+| Pipeline keys pause for a moment while several Claude sessions breathe | Claude keys have first claim on the frame budget | Expected; they catch up |
 | Sessions from WSL are missing | WSL is not set up, or your sessions run in another distribution | Click **Set up in WSL**; VibeTribe follows your default distribution (`wsl -l -v`, marked `*`), or set `VIBETRIBE_WSL_DISTRO` |
 
 Hold the status key to open the debug page at `http://127.0.0.1:<port>/debug` (the port is in `%USERPROFILE%\.vibetribe\port`, usually `43710`); logs are in `%APPDATA%\vibetribe\logs\`.

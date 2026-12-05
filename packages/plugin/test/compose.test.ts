@@ -1,5 +1,10 @@
 import { createServer } from "node:net";
-import { INGRESS_TOKEN_MESSAGE, ingressPortError } from "@vibetribe/hub";
+import {
+  type GitlabClient,
+  INGRESS_TOKEN_MESSAGE,
+  ingressPortError,
+  type PipelineInfo,
+} from "@vibetribe/hub";
 import type { HookEnvelope } from "@vibetribe/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -637,5 +642,116 @@ describe("startVibeTribe breathing on the real refresh loop", () => {
     console.info(`MEASURED compose breathing frames per 20 s: ${counts.slice(0, 2)}`);
     expect(counts[0]).toBeGreaterThanOrEqual(60);
     expect(counts[1]).toBeGreaterThanOrEqual(60);
+  });
+});
+
+describe("startVibeTribe GitLab jumps", () => {
+  const GL = "https://gl.example.com";
+  const failedPipeline: PipelineInfo = {
+    id: 5,
+    projectId: 1,
+    ref: "main",
+    status: "failed",
+    source: "push",
+    webUrl: `${GL}/h2k/app/-/pipelines/5`,
+    updatedAt: 1_000,
+    finishedAt: 1_000,
+    username: "h2k",
+  };
+  const jobUrl = `${GL}/h2k/app/-/jobs/9`;
+  const client = (job: string): GitlabClient => ({
+    user: async () => ({ kind: "ok", value: { username: "h2k", tokenExpiresAt: null } }),
+    project: async () => ({
+      kind: "ok",
+      value: { id: 1, name: "app", path: "h2k/app", defaultBranch: "main" },
+    }),
+    pipelines: async (_id, q) => ({
+      kind: "ok",
+      value: q.username === undefined ? [failedPipeline] : [],
+    }),
+    pipeline: async () => ({ kind: "ok", value: failedPipeline }),
+    firstFailedJobUrl: async () => ({ kind: "ok", value: job }),
+    branchExists: async () => ({ kind: "ok", value: true }),
+    tagExists: async () => ({ kind: "ok", value: false }),
+    mergeRequestOpen: async () => ({ kind: "ok", value: true }),
+  });
+  const pipeKey = { id: "p0", role: "pipeline", device: "mk2", row: 1, column: 0 } as const;
+
+  const startOn = async (job: string, lines: string[], surface: MemorySurface) => {
+    app = await startVibeTribe({
+      surface,
+      hub: { port: 0, token: "t", sources: [], usage: null, createClient: () => client(job) },
+      log: (l) => lines.push(l),
+      tickMs: 20,
+      maxFramesPerSecond: 100,
+    });
+    const running = app;
+    running.setGitlabOrigin(GL);
+    running.hub.setGitlab({
+      origin: GL,
+      token: "test-token-not-real",
+      projects: [1],
+      storage: { load: async () => null, save: async () => {} },
+    });
+    await until(() => (running.hub.hub.state(Date.now()).gitlab?.units.length ?? 0) > 0);
+    running.keyAppeared(pipeKey);
+    // a press acts on the unit the key shows: wait until its frame went out
+    await until(() => text(surface, "p0").includes("app"));
+    const api = running.hub.gitlab;
+    if (!api) throw new Error("GitLab is not on");
+    const order: string[] = [];
+    vi.spyOn(api, "seen").mockImplementation(async (id) => void order.push(`seen ${id}`));
+    vi.spyOn(api, "refreshUnit").mockImplementation(async (id) => void order.push(`refresh ${id}`));
+    const unitId = running.hub.hub.state(Date.now()).gitlab?.units[0]?.id ?? "";
+    return { running, order, unitId, surface };
+  };
+
+  it("open_pipeline opens the failed job, marks seen and refreshes the unit", async () => {
+    const lines: string[] = [];
+    const { running, order, unitId, surface } = await startOn(jobUrl, lines, new MemorySurface());
+    running.press("p0", "short");
+    await until(() => order.length === 2);
+    expect(surface.urls).toEqual([jobUrl]);
+    expect(order).toEqual([`seen ${unitId}`, `refresh ${unitId}`]);
+    // the address never reaches the log
+    expect(lines.join("\n")).not.toContain("/jobs/9");
+
+    // a long press only marks seen
+    order.length = 0;
+    running.press("p0", "long");
+    await until(() => order.length === 1);
+    expect(order).toEqual([`seen ${unitId}`]);
+    expect(surface.urls).toEqual([jobUrl]);
+  });
+
+  it("a target on another host is not opened and not marked seen", async () => {
+    const lines: string[] = [];
+    const { running, order, surface } = await startOn(
+      "https://evil.test/h2k/app/-/jobs/9",
+      lines,
+      new MemorySurface(),
+    );
+    running.press("p0", "short");
+    await until(() => lines.includes("gitlab open refused: other host"));
+    await settle();
+    expect(surface.urls).toEqual([]);
+    expect(order).toEqual([]);
+    expect(lines.join("\n")).not.toContain("evil.test");
+  });
+
+  it("with GitLab off both commands are logged no-ops", async () => {
+    const lines: string[] = [];
+    const surface = new MemorySurface();
+    const { running } = await startOn(jobUrl, lines, surface);
+    // the poller is gone while the deck still shows the unit
+    vi.spyOn(running.hub, "gitlab", "get").mockReturnValue(null);
+    running.press("p0", "short");
+    running.press("p0", "long");
+    await settle();
+    expect(lines.filter((l) => l.endsWith(": GitLab off"))).toEqual([
+      "open_pipeline: GitLab off",
+      "pipeline_seen: GitLab off",
+    ]);
+    expect(surface.urls).toEqual([]);
   });
 });

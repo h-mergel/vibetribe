@@ -16,3 +16,4 @@ Short MADR format: context, decision, alternatives, consequences. One file per d
 | [0010](0010-drift-checks-and-live-test.md) | Drift checks and a live test on Haiku | accepted |
 | [0011](0011-setup-from-the-plugin.md) | Setup from the plugin, a Node copy as hook runtime, WSL by click | accepted |
 | [0012](0012-looked-at-remote-questions.md) | Remote questions that were looked at become calm until the session has news | accepted |
+| [0013](0013-gitlab-pipelines-as-hub-source.md) | GitLab pipelines as an opt-in source in the hub | accepted |

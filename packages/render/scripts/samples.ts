@@ -1,6 +1,6 @@
 import type { SessionState, SessionView } from "@vibetribe/core";
 import { extraTile, homeTile, inboxTile, limitTile, slotTile } from "../src/fromCore";
-import type { Tile } from "../src/model";
+import type { PipelineTile, PipelineTileState, StatusTile, Tile } from "../src/model";
 import { REFERENCE_SAMPLES } from "./reference-samples";
 
 const NOW = Date.UTC(2026, 9, 10, 12, 0);
@@ -42,6 +42,120 @@ const calmDeck = { now: NOW, animated: new Set<string>() };
 const HOME_MIX: SessionView[] = (
   ["needs_permission", "error", "done_unseen", "working", "idle", "no_signal", "idle"] as const
 ).map((state, i) => ({ ...base, id: `g${i}`, state }));
+
+const PIPELINE_STATES: PipelineTileState[] = ["failed", "manual", "running", "success", "canceled"];
+
+const pipelineModel = (over: Partial<PipelineTile> = {}): PipelineTile => ({
+  kind: "pipeline",
+  project: "shop-api",
+  label: "main",
+  own: false,
+  schedule: false,
+  state: "running",
+  fixRunning: false,
+  since: "3 min",
+  note: null,
+  ...over,
+});
+
+const FIVE_ROWS: StatusTile["rows"] = [
+  { source: "WIN", health: "ok" },
+  { source: "WSL", health: "ok" },
+  { source: "REM", health: "off" },
+  { source: "LIM", health: "stale" },
+  { source: "CI", health: "missing" },
+];
+
+/**
+ * GitLab tiles as the deck builds them (plugin `pipelinesTile`, `pipelineTile`): every state, a
+ * running fix, the badges, the notes, overflow, and the status key with its fifth row.
+ */
+function pipelineSamples(): [string, Tile][] {
+  return [
+    ...PIPELINE_STATES.map((state): [string, Tile] => [
+      `core-pipeline-${state}`,
+      pipelineModel({ state, ...(state === "failed" ? { level: 1 } : {}) }),
+    ]),
+    ["core-pipeline-failed-seen", pipelineModel({ state: "failed", since: "1:05 h" })],
+    ["core-pipeline-breath-low", pipelineModel({ state: "failed", level: 0.35, since: "42 s" })],
+    [
+      "core-pipeline-fix-running",
+      pipelineModel({ state: "failed", fixRunning: true, level: 1, own: true, label: "!1234" }),
+    ],
+    [
+      "core-pipeline-own-long",
+      pipelineModel({
+        project: "customer-portal-backend-service",
+        label: "feature/very-long-branch-name-for-testing",
+        own: true,
+        state: "canceled",
+        since: "12 h",
+      }),
+    ],
+    ["core-pipeline-nightly", pipelineModel({ schedule: true, state: "success", label: "main" })],
+    ["core-pipeline-not-found", pipelineModel({ state: "failed", note: "Not found" })],
+    [
+      "core-pipeline-as-of",
+      pipelineModel({ state: "manual", schedule: true, note: "As of 14:32" }),
+    ],
+    ["core-pipeline-set-token", pipelineModel({ project: "", label: "", note: "Set token" })],
+    ["core-pipeline-off", pipelineModel({ project: "", label: "", note: "GitLab off" })],
+    ...PIPELINE_STATES.map((state): [string, Tile] => [
+      `core-pipelines-${state}`,
+      { kind: "pipelines", top: { state }, others: [], overflow: 0, health: "ok" },
+    ]),
+    ["core-pipelines-empty", { kind: "pipelines", top: null, others: [], overflow: 0 }],
+    [
+      "core-pipelines-full",
+      {
+        kind: "pipelines",
+        top: { state: "failed", level: 0.675 },
+        others: ["failed", "manual", "running", "success", "canceled"],
+        overflow: 0,
+        health: "ok",
+      },
+    ],
+    [
+      "core-pipelines-overflow",
+      {
+        kind: "pipelines",
+        top: { state: "failed" },
+        others: ["manual", "running", "running", "success", "canceled"],
+        overflow: 120,
+        health: "stale",
+      },
+    ],
+    [
+      "core-pipelines-set-token",
+      {
+        kind: "pipelines",
+        top: null,
+        others: [],
+        overflow: 0,
+        note: "Set token",
+        health: "missing",
+      },
+    ],
+    [
+      "core-pipelines-off",
+      { kind: "pipelines", top: null, others: [], overflow: 0, note: "GitLab off" },
+    ],
+    ["core-status-ci-down", { kind: "status", rows: FIVE_ROWS }],
+    ["core-status-ci-expanded", { kind: "status", expanded: true, rows: FIVE_ROWS }],
+    [
+      "core-status-ci-expanded-alert",
+      { kind: "status", expanded: true, alert: "Port in use", rows: FIVE_ROWS },
+    ],
+    [
+      "core-status-ci-ok-alert",
+      {
+        kind: "status",
+        alert: "Setup",
+        rows: FIVE_ROWS.map((r) => ({ ...r, health: "ok" as const })),
+      },
+    ],
+  ];
+}
 
 /** Tiles built from core views the way the deck builds them (English notes, seconds, flashes). */
 export const CORE_SAMPLES: [string, Tile][] = [
@@ -279,6 +393,7 @@ export const CORE_SAMPLES: [string, Tile][] = [
   ["core-home-stale", { ...homeTile(HOME_MIX, calmDeck), health: "stale" }],
   ["core-home-down", { ...homeTile(HOME_MIX, calmDeck), health: "missing" }],
   ["core-back", { kind: "back" }],
+  ...pipelineSamples(),
   [
     "core-status-expanded-alert",
     {

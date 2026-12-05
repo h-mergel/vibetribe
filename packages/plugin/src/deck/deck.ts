@@ -10,12 +10,22 @@ import {
 } from "@vibetribe/core";
 import type { DeckMirror, HubState } from "@vibetribe/hub";
 import { DEFAULT_VARIANT, type KeyFlash, render, type Variant } from "@vibetribe/render";
+import { BUNDLED_PROFILE } from "../ids";
 import { svgDataUrl } from "../image";
 import { jumpUrlFor } from "../jump/target";
 import { FLASH_MS, PressFeedback, STATUS_EXPANDED_MS } from "./feedback";
 import { contentSignature, framePriority } from "./frame";
 import { type KeyPlacement, KeyRegistry } from "./keys";
-import { Motion } from "./motion";
+import { frameDemand, Motion } from "./motion";
+import {
+  isPipelineRole,
+  PipelineSlots,
+  pipelineBudget,
+  pipelineKeyPress,
+  pipelineUnitOn,
+  shownUnit,
+  syncPipelines,
+} from "./pipeline-slots";
 import type { DeckCommand, PressKind } from "./press";
 import { ShownFrames } from "./shown";
 import { breathingHomes, homeKeyPress, inboxView, limitKeyPress, tileFor } from "./tiles";
@@ -45,6 +55,7 @@ export const RESERVATION_MS = 10_000;
 export class Deck {
   readonly #keys = new KeyRegistry();
   readonly #slots = new SlotTable(0);
+  readonly #pipelines = new PipelineSlots();
   readonly #cycler = new InboxCycler();
   readonly #scheduler: FrameScheduler;
   readonly #timeZone: string | undefined;
@@ -53,9 +64,12 @@ export class Deck {
   readonly #signature = new Map<string, string>();
   readonly #failing = new Set<string>();
   readonly #feedback = new PressFeedback();
+  /** Per device: the profile the pipelines profile's back key returns to (see `#homePress`). */
+  readonly #returnTo = new Map<string, string>();
   readonly #motion: Motion;
   readonly #variant: Variant;
   readonly #log: (line: string) => void;
+  readonly #max: number;
   #flushAt = 0;
   #state: HubState | null = null;
 
@@ -64,6 +78,7 @@ export class Deck {
     this.#log = o.log ?? (() => {});
     this.#variant = o.variant ?? DEFAULT_VARIANT;
     const max = o.maxFramesPerSecond ?? DEFAULT_MAX_FRAMES;
+    this.#max = max;
     this.#motion = new Motion(max);
     this.#scheduler = new FrameScheduler((id, image) => {
       // only accepted images count for the mirror and the budget figures
@@ -162,11 +177,42 @@ export class Deck {
         else out.push({ type: "open_debug" });
         break;
       case "home":
-        if (kind === "short") out.push(homeKeyPress(key));
+        if (kind === "short") out.push(this.#homePress(key));
         break;
+      case "pipelines":
+      case "pipeline": {
+        const cmd = pipelineKeyPress(key, kind, this.#state, this.#shown.sessionOf(id), now);
+        if (cmd?.type === "switch_profile") {
+          // Stream Deck's "previous profile" skips plugin profiles: remember the VibeTribe profile
+          // (its back key is visible) so the back key of the pipelines profile returns there
+          if (this.#visibleOn(key.device, (k) => k.role === "home" && k.back === true)) {
+            this.#returnTo.set(key.device, BUNDLED_PROFILE);
+          } else this.#returnTo.delete(key.device);
+        }
+        if (cmd) out.push(cmd);
+        break;
+      }
     }
     this.#render(now);
     return out;
+  }
+
+  /**
+   * The back key of the pipelines profile (pipeline keys are visible) returns to the profile the
+   * live key was pressed in when that was the VibeTribe profile; every other back key goes to the
+   * previous profile.
+   */
+  #homePress(key: KeyPlacement): DeckCommand {
+    const cmd = homeKeyPress(key);
+    if (!key.back) return cmd;
+    const to = this.#returnTo.get(key.device);
+    this.#returnTo.delete(key.device);
+    if (to === undefined || !this.#visibleOn(key.device, (k) => k.role === "pipeline")) return cmd;
+    return { type: "switch_profile", keyId: key.id, device: key.device, profile: to };
+  }
+
+  #visibleOn(device: string, match: (k: KeyPlacement) => boolean): boolean {
+    return this.#keys.all().some((k) => k.device === device && match(k));
   }
 
   /** Spec §9: a jump shows "Open…" on the pressed key; a session without a link shows "No link". */
@@ -217,6 +263,7 @@ export class Deck {
     }
     const n = this.#keys.slotCount;
     if (n > this.#slots.count) this.#slots.resize(n);
+    syncPipelines(this.#pipelines, this.#keys, this.#state, now, promote);
     if (!this.#state) return;
     const { sessions, pins } = this.#state;
     const visible = (i: number) => this.#keys.isVisibleIndex(i);
@@ -230,13 +277,14 @@ export class Deck {
    * it ends, so a change in between still counts as one.
    */
   #render(now: number): void {
-    if (!this.#state) return;
-    const views = this.#state.sessions;
+    const state = this.#state;
+    if (!state) return;
+    const views = state.sessions;
     const animated = animatedIds(views, now);
     const slotIds = Array.from({ length: this.#keys.slotCount }, (_, i) => this.#slots.idAt(i));
     const shown = new Set(this.#keys.visibleSlotIndexes().map((i) => slotIds[i]));
     const shownViews = views.filter((v) => shown.has(v.id));
-    const inbox = inboxView(this.#state, shown, this.#cycler.current(now));
+    const inbox = inboxView(state, shown, this.#cycler.current(now));
     // only the comfortable inbox shows a clock (the wait of the session it shows)
     const inboxClock =
       this.#variant === "comfortable" && this.#keys.all().some((k) => k.role === "inbox")
@@ -245,11 +293,29 @@ export class Deck {
     // a breathing home key wants as many frames as a breathing slot key
     const homes = breathingHomes(this.#keys.all(), views, animated);
     const demand = [...shownViews, ...homes];
-    const motion = this.#motion.frame(now, { shown: demand, animated, inboxClock });
+    const motionInput = { shown: demand, animated, inboxClock };
+    const motion = this.#motion.frame(now, motionInput);
     const sessionOn = (keyId: string): string | null | undefined => {
       const index = this.#keys.slotIndexOf(keyId);
       return index >= 0 ? this.#slots.idAt(index) : undefined;
     };
+    // headroom per second: 4 frames per breathing key plus one for state changes (pipeline keys get none)
+    const breathing = demand.filter((v) => animated.has(v.id)).length;
+    const reserve = BREATH_FPS * breathing + 1;
+    this.#scheduler.setReserve(reserve);
+    const pipelineUnitOf = (keyId: string) =>
+      pipelineUnitOn(this.#pipelines, this.#keys, state, keyId);
+    // pipeline keys only get what Claude's keys leave, and stand still when that is too little
+    const pipelines = pipelineBudget({
+      max: this.#max,
+      reserve,
+      claude: frameDemand(motionInput, now),
+      keys: this.#keys.all(),
+      unitOf: pipelineUnitOf,
+      state,
+      now,
+    });
+    this.#scheduler.setPipelineCap(pipelines.cap);
     const ctx = {
       now,
       animated,
@@ -259,10 +325,9 @@ export class Deck {
       ...this.#feedback.active(now, sessionOn),
       tick: motion.tick,
       clockStepS: motion.clockStepS,
+      pipelineUnitOf,
+      pipelineStill: pipelines.still,
     };
-    // headroom per second: 4 frames per breathing key plus one for state changes
-    const breathing = demand.filter((v) => animated.has(v.id)).length;
-    this.#scheduler.setReserve(BREATH_FPS * breathing + 1);
     for (const key of this.#keys.all()) {
       if (!this.#shown.due(key.id, now)) continue;
       const slotIndex = key.role === "slot" ? this.#keys.slotIndexOf(key.id) : -1;
@@ -271,14 +336,17 @@ export class Deck {
           ? !key.back && homes.length > 0
           : slotIndex >= 0 && animated.has(slotIds[slotIndex] ?? "");
       try {
-        const tile = tileFor(key, slotIndex, this.#state, ctx);
+        const tile = tileFor(key, slotIndex, state, ctx);
         const image = svgDataUrl(render(tile, { variant: this.#variant }));
         const signature = contentSignature(tile);
         const changed = this.#signature.get(key.id) !== signature;
         this.#signature.set(key.id, signature);
         this.#failing.delete(key.id);
         if (slotIndex >= 0) this.#shown.queue(key.id, slotIds[slotIndex] ?? null, image);
-        this.#scheduler.submit(key.id, image, framePriority(tile, changed, breathes));
+        else if (key.role === "pipeline")
+          this.#shown.queue(key.id, shownUnit(pipelineUnitOf(key.id), state, now), image);
+        const priority = framePriority(tile, changed, breathes, isPipelineRole(key.role));
+        this.#scheduler.submit(key.id, image, priority);
       } catch (err) {
         if (!this.#failing.has(key.id)) {
           this.#failing.add(key.id);

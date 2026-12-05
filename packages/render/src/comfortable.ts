@@ -2,7 +2,16 @@ import { isWaitingState } from "@vibetribe/core";
 import { glyph } from "./glyphs";
 import { clampNum, clockParts, detailLabel, FLASH_TEXT, isInactiveNote } from "./labels";
 import { cleanTitle, fit, textWidth, wrap } from "./metrics";
-import type { ExtraTile, InboxTile, LimitTile, SlotTile, StatusRow, StatusTile } from "./model";
+import type {
+  ExtraTile,
+  InboxTile,
+  LimitTile,
+  PipelineTile,
+  SlotTile,
+  StatusRow,
+  StatusTile,
+} from "./model";
+import { pipelineKey } from "./pipelines";
 import {
   amountOf,
   amountSize,
@@ -232,8 +241,16 @@ export function status(m: StatusTile): string {
   let out = m.alert ? frame("thick", C.error, 1) : "";
   if (m.expanded) {
     // tap: all sources for 5 s
-    const ey = m.alert ? [32, 56, 80, 104] : [36, 64, 92, 120];
-    m.rows.slice(0, 4).forEach((r, i) => {
+    // a fifth row (CI, only while GitLab is on) tightens the rows
+    const five = m.rows.length > 4;
+    const ey = m.alert
+      ? five
+        ? [26, 46, 66, 86, 106]
+        : [32, 56, 80, 104]
+      : five
+        ? [32, 55, 78, 101, 124]
+        : [36, 64, 92, 120];
+    m.rows.slice(0, 5).forEach((r, i) => {
       out += row(r, ey[i] ?? 0, C[HEALTH[r.health].label], CALM.max, "end");
     });
     if (m.alert)
@@ -294,3 +311,21 @@ export function status(m: StatusTile): string {
   else if (okCount) out += text("vt-status-rest", CALM.m, 126, "Others ok", S.meta, 400, C.muted);
   return svgDoc(out);
 }
+
+/** Pipeline key: the slot's header and footer lines, the project on the title line. */
+export const pipeline = (m: PipelineTile): string =>
+  pipelineKey(m, {
+    m: CALM.m,
+    max: CALM.max,
+    // a 20 px glyph leaves "Canceled" its 18 px between glyph and margin
+    glyph: { x: CALM.m, y: 17, size: 20 },
+    word: { x: 38, y: 34 },
+    titleY: 72,
+    titleSizes: [CALM.title, CALM.titleStep, S.min],
+    labelY: 99,
+    footY: 126,
+    fix: { cx: CALM.max - 6, cy: 27 },
+    thickFrame: STROKE.frameThickCalm,
+    tint,
+    strokeText: STROKE.text,
+  });

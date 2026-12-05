@@ -32,6 +32,13 @@
       "Readonly": false,
       "DontAutoSwitchWhenInstalled": true,
       "AutoInstall": false
+    },
+    {
+      "Name": "profiles/VibeTribe Pipelines",
+      "DeviceType": 0,
+      "Readonly": false,
+      "DontAutoSwitchWhenInstalled": true,
+      "AutoInstall": false
     }
   ],
   "Actions": [
@@ -130,6 +137,36 @@
       "Name": "Status",
       "Tooltip": "Source health; tap shows all sources for 5 s, hold opens the debug page.",
       "Icon": "imgs/actions/status",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/keys/empty",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "dev.h2k.vibetribe.pipelines",
+      "Name": "Pipelines",
+      "Tooltip": "GitLab pipelines at a glance",
+      "Icon": "imgs/actions/pipelines",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/keys/empty",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "dev.h2k.vibetribe.pipeline",
+      "Name": "Pipeline",
+      "Tooltip": "One GitLab pipeline",
+      "Icon": "imgs/actions/pipeline",
       "Controllers": ["Keypad"],
       "SupportedInMultiActions": false,
       "UserTitleEnabled": false,

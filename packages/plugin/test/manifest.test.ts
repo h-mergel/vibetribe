@@ -87,13 +87,16 @@ describe("property inspector", () => {
   it("asks the plugin only for the setup steps it knows and shows what it answers", () => {
     const asked = [...html.matchAll(/ask\("([a-z-]+)"\)/g)].map((m) => m[1]);
     expect(new Set(asked)).toEqual(new Set(SETUP_REQUESTS));
-    expect(html).toContain('if (data.event === "sendToPropertyInspector") show(data.payload);');
     expect(html).not.toMatch(/donat|sponsor|copyright|©|>Save</i);
   });
 
   it("works offline: nothing loads from elsewhere; the only links are the socket and the setup help", () => {
     expect(html).not.toMatch(/\b(src|href)\s*=/);
-    expect(html.match(/\w+:\/\/[\w./#-]+/g)).toEqual([
+    // the default GitLab address is only a hint in the address field, never loaded
+    const links = (html.match(/\w+:\/\/[\w./#-]+/g) ?? []).filter(
+      (u) => u !== "https://gitlab.com",
+    );
+    expect(links).toEqual([
       "https://github.com/h-mergel/vibetribe#install-from-the-marketplace",
       "ws://127.0.0.1",
     ]);

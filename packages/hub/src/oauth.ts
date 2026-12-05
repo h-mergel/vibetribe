@@ -13,7 +13,7 @@ export type OAuthFailure =
  * Only fixed strings leave this module as error messages: thrown errors may carry the token.
  * This is the one place to audit for that.
  */
-function networkErrorMessage(err: unknown): "timeout" | "network error" {
+export function networkErrorMessage(err: unknown): "timeout" | "network error" {
   const name = typeof err === "object" && err !== null && "name" in err ? err.name : undefined;
   return name === "TimeoutError" || name === "AbortError" ? "timeout" : "network error";
 }

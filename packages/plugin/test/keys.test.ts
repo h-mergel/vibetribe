@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   comparePlacement,
   defaultMk2Layout,
+  HIDDEN_RELEASE_MS,
   KEY_ROLES,
   type KeyPlacement,
   KeyRegistry,
@@ -152,6 +153,42 @@ describe("KeyRegistry", () => {
     r.add(key("c", 1, 2), 0);
     expect(r.slotIndexOf("c")).toBe(2);
   });
+
+  it("pipeline keys get their own indexes and leave session slots alone", () => {
+    const r = new KeyRegistry();
+    const pipe = (id: string, column: number): KeyPlacement => ({
+      id,
+      role: "pipeline",
+      device: "d1",
+      row: 2,
+      column,
+    });
+    r.add(key("a", 1, 0), 0);
+    r.add(pipe("p1", 0), 0);
+    r.add({ id: "live", role: "pipelines", device: "d1", row: 0, column: 0 }, 0);
+    r.add(key("b", 1, 1), 0);
+    r.add(pipe("p2", 1), 0);
+    expect([r.slotIndexOf("a"), r.slotIndexOf("b")]).toEqual([0, 1]);
+    expect(r.slotCount).toBe(2);
+    expect(r.visibleSlotIndexes()).toEqual([0, 1]);
+    expect([r.pipelineIndexOf("p1"), r.pipelineIndexOf("p2")]).toEqual([0, 1]);
+    expect(r.pipelineCount).toBe(2);
+    expect(r.visiblePipelineIndexes()).toEqual([0, 1]);
+    // neither numbering knows the other's keys, nor the live key
+    expect([r.slotIndexOf("p1"), r.slotIndexOf("live")]).toEqual([-1, -1]);
+    expect([r.pipelineIndexOf("a"), r.pipelineIndexOf("live")]).toEqual([-1, -1]);
+    // a hidden pipeline key gives its index back after HIDDEN_RELEASE_MS, slots stay untouched
+    r.remove("p1", 0);
+    expect(r.visiblePipelineIndexes()).toEqual([1]);
+    expect(r.visibleSlotIndexes()).toEqual([0, 1]);
+    expect(r.releaseHidden(HIDDEN_RELEASE_MS + 1)).toEqual([]);
+    expect(r.releaseHiddenPipelines(HIDDEN_RELEASE_MS + 1)).toEqual([0]);
+    expect(r.pipelineIndexOf("p1")).toBe(-1);
+    r.add(pipe("p3", 2), 0);
+    expect(r.pipelineIndexOf("p3")).toBe(0);
+    expect(r.pipelineCount).toBe(2);
+    expect(r.slotCount).toBe(2);
+  });
 });
 
 describe("defaultMk2Layout", () => {
@@ -168,7 +205,8 @@ describe("defaultMk2Layout", () => {
     expect(keys.filter((k) => k.role === "slot")).toHaveLength(10);
     expect(keys[14]).toEqual({ id: "mk2:2:4", role: "slot", device: "mk2", row: 2, column: 4 });
     expect(new Set(keys.map((k) => k.role))).toEqual(
-      new Set(KEY_ROLES.filter((r) => r !== "home")),
+      // the home key and the pipeline keys are placed by the user, not by this layout
+      new Set(KEY_ROLES.filter((r) => r !== "home" && r !== "pipelines" && r !== "pipeline")),
     );
   });
 

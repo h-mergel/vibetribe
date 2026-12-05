@@ -1,4 +1,8 @@
-export const FRAME_PRIORITY = { state: 0, breathe: 1, clock: 2, working: 3 } as const;
+/**
+ * Lower sends first. Pipeline keys (GitLab) always use `pipeline`, breathing included: they get
+ * only what Claude's frames leave (spec §9 Bildbudget).
+ */
+export const FRAME_PRIORITY = { state: 0, breathe: 1, clock: 2, working: 3, pipeline: 4 } as const;
 export type FramePriority = (typeof FRAME_PRIORITY)[keyof typeof FRAME_PRIORITY];
 export type SendImage = (context: string, image: string) => void;
 
@@ -20,8 +24,10 @@ export class FrameScheduler {
   readonly #lastSent = new Map<string, string>();
   #sentAt: number[] = [];
   #lowSentAt: number[] = [];
+  #pipelineSentAt: number[] = [];
   #seq = 0;
   #reserve = 0;
+  #pipelineCap = Number.POSITIVE_INFINITY;
 
   constructor(send: SendImage, maxPerSecond = 10) {
     this.#send = send;
@@ -51,7 +57,7 @@ export class FrameScheduler {
   }
 
   /**
-   * Keep `n` frames of every rolling second for state and breathe frames: clock and working frames
+   * Keep `n` frames of every rolling second for state and breathe frames: clock, working and pipeline frames
    * together may send at most `max - n` per rolling second. Default 0 (all priorities share the
    * budget).
    */
@@ -59,10 +65,19 @@ export class FrameScheduler {
     this.#reserve = Math.max(0, Math.min(n, this.#max - 1));
   }
 
+  /**
+   * Pipeline frames may send at most `n` per rolling second, on top of the low budget they share
+   * with clock and working frames. The Deck sets it from what Claude's keys leave. Default: no cap.
+   */
+  setPipelineCap(n: number): void {
+    this.#pipelineCap = Math.max(0, n);
+  }
+
   flush(now: number): number {
     const recent = (t: number) => t <= now && now - t < 1_000;
     this.#sentAt = this.#sentAt.filter(recent);
     this.#lowSentAt = this.#lowSentAt.filter(recent);
+    this.#pipelineSentAt = this.#pipelineSentAt.filter(recent);
     let used = this.#sentAt.length;
     if (used >= this.#max) return 0;
     const queue = [...this.#pending.entries()].sort(
@@ -73,11 +88,14 @@ export class FrameScheduler {
       if (used >= this.#max) break;
       const low = frame.priority >= FRAME_PRIORITY.clock;
       if (low && this.#lowSentAt.length >= this.#max - this.#reserve) continue;
+      const pipeline = frame.priority === FRAME_PRIORITY.pipeline;
+      if (pipeline && this.#pipelineSentAt.length >= this.#pipelineCap) continue;
       this.#send(context, frame.image);
       this.#pending.delete(context);
       this.#lastSent.set(context, frame.image);
       this.#sentAt.push(now);
       if (low) this.#lowSentAt.push(now);
+      if (pipeline) this.#pipelineSentAt.push(now);
       used += 1;
       sent += 1;
     }

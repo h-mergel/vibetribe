@@ -1,4 +1,6 @@
 import {
+  breathLevel,
+  breathStepStart,
   type InboxSummary,
   loginLeft,
   needsAttention,
@@ -6,24 +8,37 @@ import {
   waitingInOrder,
 } from "@vibetribe/core";
 import {
+  GITLAB_NO_TOKEN,
+  GITLAB_NOT_FOUND,
+  GITLAB_SOURCE,
+  GITLAB_TLS_ERROR,
+  GITLAB_TOKEN_REJECTED,
   type Health,
   type HubState,
   INGRESS_PORT_PREFIX,
   INGRESS_TOKEN_MESSAGE,
   REMOTE_SOURCE,
   SETUP_SOURCE,
+  type UnitView,
 } from "@vibetribe/hub";
 import {
+  clockParts,
+  type EmptyTile,
   extraTile,
+  formatClock,
   type HomeTile,
   homeTile,
   inboxTile,
   type KeyFlash,
   limitTile,
+  type PipelinesTile,
+  type PipelineTile,
   type SourceHealth,
+  type StatusRow,
   type StatusTile,
   slotTile,
   type Tile,
+  waitSeconds,
 } from "@vibetribe/render";
 import { BUNDLED_PROFILE, BUNDLED_PROFILE_DEVICE_TYPE } from "../ids";
 import type { KeyPlacement } from "./keys";
@@ -52,14 +67,65 @@ export interface TileContext {
   clockStepS?: 1 | 2;
   /** status keys that show all sources (5 s after a tap) */
   expanded?: ReadonlySet<string>;
+  /** pipeline keys show unseen failures fixed instead of breathing (budget too small, spec §9) */
+  pipelineStill?: boolean;
+  /** the unit a pipeline key holds (Deck pipeline slots); absent = none */
+  pipelineUnitOf?: (keyId: string) => UnitView | null;
 }
 
-const STATUS_SOURCES: { source: string; matches: (name: string) => boolean }[] = [
+interface StatusSource {
+  source: string;
+  matches: (name: string) => boolean;
+}
+
+/** The rows that make up Claude's health: the only ones `homeHealth` reads. */
+const CLAUDE_STATUS_SOURCES: readonly StatusSource[] = [
   { source: "WIN", matches: (n) => n === "sessions:win" },
   { source: "WSL", matches: (n) => n.startsWith("sessions:wsl:") },
   { source: "REM", matches: (n) => n === REMOTE_SOURCE },
   { source: "LIM", matches: (n) => n === "usage" },
 ];
+
+/** The fifth row, shown only while GitLab is on; it never counts for Claude's health. */
+const CI_STATUS_SOURCE: StatusSource = { source: "CI", matches: (n) => n === GITLAB_SOURCE };
+
+/** After this long without a good pass the GitLab data counts as old ("As of", stale). */
+const GITLAB_STALE_MS = 5 * 60_000;
+/** A token that runs out within this time is a warning (spec §10). */
+const GITLAB_TOKEN_WARN_MS = 7 * 86_400_000;
+const GITLAB_TOKEN_ERRORS: ReadonlySet<string> = new Set([GITLAB_NO_TOKEN, GITLAB_TOKEN_REJECTED]);
+
+/** The token is missing or rejected: the pipeline keys ask for one. */
+function gitlabNeedsToken(state: HubState): boolean {
+  const error = state.sources[GITLAB_SOURCE]?.error;
+  return state.gitlab !== null && !!error && GITLAB_TOKEN_ERRORS.has(error);
+}
+
+/**
+ * GitLab's own health, from its source record and the token only (spec §10): down while the token
+ * is missing or rejected, or the server's certificate is not trusted ("TLS error"); stale while the last good pass is older than 5 min (or never came and
+ * a call failed) or the token runs out within 7 days; ok otherwise. A failed pass alone is not
+ * enough: the data stays and is only stale once it is old. Null while GitLab is off.
+ */
+function gitlabHealth(state: HubState, now: number): Health | null {
+  const view = state.gitlab;
+  if (view === null) return null;
+  const rec = Object.entries(state.sources).find(([n]) => CI_STATUS_SOURCE.matches(n))?.[1];
+  if (rec?.error && (GITLAB_TOKEN_ERRORS.has(rec.error) || rec.error === GITLAB_TLS_ERROR))
+    return "missing";
+  const old =
+    rec !== undefined &&
+    (rec.lastAt === null ? rec.error !== null : now - rec.lastAt > GITLAB_STALE_MS);
+  const expiring = view.tokenExpiresAt !== null && view.tokenExpiresAt - now < GITLAB_TOKEN_WARN_MS;
+  return old || expiring ? "stale" : "ok";
+}
+
+function claudeRows(state: HubState): StatusRow[] {
+  return CLAUDE_STATUS_SOURCES.map((s) => ({
+    source: s.source,
+    health: healthOf(state, s.matches),
+  }));
+}
 
 const HEALTH_RANK: Record<Health, number> = { ok: 0, stale: 1, missing: 2 };
 
@@ -92,11 +158,18 @@ export function statusAlert(state: HubState): string | null {
   return "Error";
 }
 
-/** `expanded`: the comfortable tile lists all four sources instead of only the faulty ones. */
+/**
+ * `expanded`: the comfortable tile lists all sources instead of only the faulty ones. The CI row
+ * follows the four Claude rows only while GitLab is on.
+ */
 export function statusTile(state: HubState, expanded = false): StatusTile {
+  const ci = gitlabHealth(state, state.now);
   return {
     kind: "status",
-    rows: STATUS_SOURCES.map((s) => ({ source: s.source, health: healthOf(state, s.matches) })),
+    rows: [
+      ...claudeRows(state),
+      ...(ci === null ? [] : [{ source: CI_STATUS_SOURCE.source, health: ci }]),
+    ],
     alert: statusAlert(state),
     ...(expanded ? { expanded: true } : {}),
   };
@@ -145,11 +218,100 @@ export function limitKeyPress(
   return kind === "short" ? { type: "refresh_usage" } : null;
 }
 
-/** The worst the status key would report; its alert counts as down. */
+/**
+ * The worst the status key would report for Claude; its alert counts as down. The CI row never
+ * counts (spec §4.4): GitLab trouble shows only on the CI row and the pipeline live key.
+ */
 export function homeHealth(state: HubState): NonNullable<HomeTile["health"]> {
-  const { rows, alert } = statusTile(state);
-  if (alert || rows.some((r) => r.health === "missing")) return "missing";
+  const rows = claudeRows(state);
+  if (statusAlert(state) || rows.some((r) => r.health === "missing")) return "missing";
   return rows.some((r) => r.health === "stale") ? "stale" : "ok";
+}
+
+/**
+ * Breath opacity of a unit: only an unseen failure breathes. While pipeline keys must stand still
+ * it keeps its unseen look at full level, without moving.
+ */
+function unitLevel(unit: UnitView, ctx: TileContext): number | null {
+  if (unit.state !== "failed" || unit.seen) return null;
+  return ctx.pipelineStill ? 1 : breathLevel(ctx.now, unit.since);
+}
+
+/**
+ * The pipeline live key: the most urgent unit on top (the hub lists them in urgency order), the
+ * next five around it, the rest as "+N". Its frame is GitLab's health alone.
+ */
+export function pipelinesTile(state: HubState, ctx: TileContext): PipelinesTile {
+  const health = gitlabHealth(state, ctx.now);
+  const units = state.gitlab?.units ?? [];
+  const base: PipelinesTile = { kind: "pipelines", top: null, others: [], overflow: 0 };
+  if (health === null) return { ...base, note: "GitLab off" };
+  if (gitlabNeedsToken(state)) return { ...base, note: "Set token", health };
+  const top = units[0];
+  const level = top ? unitLevel(top, ctx) : null;
+  return {
+    kind: "pipelines",
+    top: top ? { state: top.state, ...(level === null ? {} : { level }) } : null,
+    others: units.slice(1, 6).map((u) => u.state),
+    overflow: Math.max(0, units.length - 6),
+    health,
+  };
+}
+
+/** A tile that only says why a pipeline key cannot show its unit. */
+const blockedPipeline = (note: string): PipelineTile => ({
+  kind: "pipeline",
+  project: "",
+  label: "",
+  own: false,
+  schedule: false,
+  state: "canceled",
+  fixRunning: false,
+  note,
+});
+
+/**
+ * Whether pipeline keys hide their units: GitLab is off, or its token is missing or rejected
+ * (they say "GitLab off" or "Set token" instead, and a press on them does nothing).
+ */
+export function pipelinesBlocked(state: HubState, _now: number): boolean {
+  return state.gitlab === null || gitlabNeedsToken(state);
+}
+
+/**
+ * One pipeline key: "GitLab off" or "Set token" whatever unit it holds, empty without a unit,
+ * otherwise the unit with "Not found" (its project is gone) or "As of 14:32" (old data) in the
+ * footer. The clock reads like the slot's wait clock; while breathing it moves with the breath.
+ */
+export function pipelineTile(
+  unit: UnitView | null,
+  state: HubState,
+  ctx: TileContext,
+): PipelineTile | EmptyTile {
+  if (pipelinesBlocked(state, ctx.now))
+    return blockedPipeline(state.gitlab === null ? "GitLab off" : "Set token");
+  if (!unit) return { kind: "empty" };
+  const level = unitLevel(unit, ctx);
+  const clockAt =
+    level === null || ctx.pipelineStill ? ctx.now : breathStepStart(ctx.now, unit.since);
+  const lastAt = state.sources[GITLAB_SOURCE]?.lastAt ?? null;
+  const project = state.gitlab?.projects.find((p) => p.id === unit.projectId);
+  let note: string | null = null;
+  if (project?.error === GITLAB_NOT_FOUND) note = "Not found";
+  else if (lastAt !== null && ctx.now - lastAt > GITLAB_STALE_MS)
+    note = `As of ${formatClock(lastAt, ctx.timeZone)}`;
+  return {
+    kind: "pipeline",
+    project: unit.projectName,
+    label: unit.label,
+    own: unit.own,
+    schedule: unit.schedule,
+    state: unit.state,
+    fixRunning: unit.fixRunning,
+    since: clockParts(waitSeconds(unit.since, clockAt, ctx.clockStepS ?? 1)).join(" "),
+    ...(level === null ? {} : { level }),
+    note,
+  };
 }
 
 /**
@@ -168,10 +330,18 @@ export function breathingHomes(
 
 /** A short press on a home key: back, into the bundled profile, or none exists for this device. */
 export function homeKeyPress(key: KeyPlacement): DeckCommand {
+  if (key.back) return { type: "switch_profile", keyId: key.id, device: key.device };
+  return profileKeyPress(key, BUNDLED_PROFILE);
+}
+
+/**
+ * Into a bundled profile (home key: VibeTribe, pipeline live key: VibeTribe Pipelines), or none
+ * exists for this device: both profiles are made for the 15-key Stream Deck only.
+ */
+export function profileKeyPress(key: KeyPlacement, profile: string): DeckCommand {
   const target = { keyId: key.id, device: key.device };
-  if (key.back) return { type: "switch_profile", ...target };
   return key.deviceType === BUNDLED_PROFILE_DEVICE_TYPE
-    ? { type: "switch_profile", ...target, profile: BUNDLED_PROFILE }
+    ? { type: "switch_profile", ...target, profile }
     : { type: "no_profile", ...target };
 }
 
@@ -233,5 +403,9 @@ export function tileFor(
     case "home":
       if (key.back) return { kind: "back" };
       return { ...homeTile(state.sessions, ctx), health: homeHealth(state) };
+    case "pipelines":
+      return pipelinesTile(state, ctx);
+    case "pipeline":
+      return pipelineTile(ctx.pipelineUnitOf?.(key.id) ?? null, state, ctx);
   }
 }

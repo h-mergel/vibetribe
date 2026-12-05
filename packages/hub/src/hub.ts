@@ -11,6 +11,7 @@ import {
 } from "@vibetribe/core";
 import type { Envelope } from "@vibetribe/protocol";
 import { type BackgroundFile, PendingBackgrounds, type SavedRecord } from "./background/records";
+import { GITLAB_SOURCE, type GitlabView } from "./gitlab/poller";
 import { normalizeHook } from "./normalize";
 import type { RemoteSession } from "./remote/api";
 import { LocalBridges } from "./remote/local-bridges";
@@ -33,6 +34,7 @@ const STALE_MS: Record<string, number> = {
   usage: 15 * 60_000,
   hooks: Number.POSITIVE_INFINITY,
   ingress: Number.POSITIVE_INFINITY,
+  gitlab: 5 * 60_000,
   [SETUP_SOURCE]: Number.POSITIVE_INFINITY,
 };
 
@@ -58,6 +60,7 @@ export class Hub {
   readonly #onListenerError: ((err: unknown) => void) | undefined;
   #removals: Removal[] = [];
   #invalid = 0;
+  #gitlab: GitlabView | null = null;
   #pins: string[] = [];
 
   constructor(opts: { recentLimit?: number; onListenerError?: (err: unknown) => void } = {}) {
@@ -208,6 +211,25 @@ export class Hub {
     this.#notify();
   }
 
+  /** The GitLab pipelines as the poller last saw them (opt-in; never part of Claude's health). */
+  ingestGitlab(view: GitlabView, _at: number): void {
+    this.#gitlab = view;
+    this.#notify();
+  }
+
+  /** GitLab is switched off: the view and its source record go. */
+  clearGitlab(): void {
+    const had = this.#gitlab !== null;
+    this.#gitlab = null;
+    const hadSource = this.#sources.delete(GITLAB_SOURCE);
+    if (had || hadSource) this.#notify();
+  }
+
+  /** Forgets a source's health record; listeners hear of it only when there was one. */
+  removeSource(name: string): void {
+    if (this.#sources.delete(name)) this.#notify();
+  }
+
   countInvalid(): void {
     this.#invalid += 1;
   }
@@ -266,6 +288,7 @@ export class Hub {
         loginExpiresAt: this.#limits.loginExpiresAt,
       },
       sources,
+      gitlab: this.#gitlab,
       recent: [...this.#recent],
       invalidEnvelopes: this.#invalid,
     };

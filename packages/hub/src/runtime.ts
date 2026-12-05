@@ -3,6 +3,13 @@ import { type BackgroundPorts, keepBackgrounds } from "./background/keeper";
 import { type DesktopPorts, pollDesktop } from "./desktop-poll";
 import type { CheckResult } from "./doctor/check";
 import { watchDrift } from "./doctor/watch";
+import { createGitlabClient, type GitlabClient } from "./gitlab/api";
+import {
+  GITLAB_SLOW_MS,
+  GITLAB_SOURCE,
+  GitlabPoller,
+  type GitlabStorePorts,
+} from "./gitlab/poller";
 import type { DeckMirror } from "./http/keys";
 import { createListener } from "./http/listener";
 import { Hub } from "./hub";
@@ -32,6 +39,8 @@ export interface HubConfig {
   focus?: DesktopPorts["focus"];
   /** The hourly self-check, given the bound port (null while none); absent or null = none. */
   drift?: ((port: number | null) => Promise<CheckResult[]>) | null;
+  /** Test seam: builds the GitLab client; absent = the real one. */
+  createClient?: (o: { origin: string; token: string }) => GitlabClient;
   now?: () => number;
   log?: (line: string) => void;
   /** Deck mirror for /debug and /debug/keys; the plugin supplies it, the standalone hub has none. */
@@ -60,7 +69,25 @@ export interface RunningHub {
   pollNow(): PollNowResult;
   /** Starts scanning one more source, e.g. WSL once its distribution is known; not after stop. */
   addSource(src: SessionSource): void;
+  /**
+   * Switches GitLab on (or replaces its setup) or off. Off stops the loop, drops the view and the
+   * source record; nothing stays scheduled and a pass still running publishes nothing.
+   */
+  setGitlab(c: GitlabRuntimeConfig | null): void;
+  /** Presses on pipeline keys; null while GitLab is off. */
+  readonly gitlab: {
+    seen(unitId: string): Promise<void>;
+    refreshUnit(unitId: string): Promise<void>;
+    targetUrl(unitId: string): Promise<string | null>;
+  } | null;
   stop(): Promise<void>;
+}
+
+export interface GitlabRuntimeConfig {
+  origin: string;
+  token: string;
+  projects: (number | string)[];
+  storage: GitlabStorePorts;
 }
 
 /** The ingress health error, e.g. "Port 43710 in use …" or a missing token; null when all is well. */
@@ -263,6 +290,106 @@ export async function startHub(c: HubConfig): Promise<RunningHub> {
     later(0, () => void remoteLoop());
   }
 
+  // GitLab (opt-in): nothing exists until setGitlab(config). Each switch-on gets a generation; a
+  // pass that ends after a switch-off or replacement finds its generation gone and publishes and
+  // schedules nothing. The next pass starts only after the current one resolved.
+  const makeClient = c.createClient ?? createGitlabClient;
+  let gitlabGen = 0;
+  let gitlabTimer: NodeJS.Timeout | null = null;
+  let gitlabPoller: GitlabPoller | null = null;
+  const stopGitlab = (): void => {
+    gitlabGen++;
+    if (gitlabTimer) {
+      clearTimeout(gitlabTimer);
+      timers.delete(gitlabTimer);
+      gitlabTimer = null;
+    }
+    gitlabPoller = null;
+  };
+  const setGitlab = (cfg: GitlabRuntimeConfig | null): void => {
+    if (stopped) return;
+    stopGitlab();
+    if (!cfg) {
+      hub.clearGitlab();
+      return;
+    }
+    const gen = gitlabGen;
+    const current = (): boolean => gen === gitlabGen && !stopped;
+    let real: GitlabClient;
+    try {
+      real = makeClient({ origin: cfg.origin, token: cfg.token });
+    } catch {
+      log("gitlab: invalid address");
+      hub.clearGitlab();
+      hub.markError(GITLAB_SOURCE, "invalid address");
+      return;
+    }
+    // A pass that outlives its switch-off or replacement must not reach the network with the old
+    // token nor overwrite the saved state of its successor: both ports are gated by generation.
+    const stoppedResult = { kind: "error", message: "stopped" } as const;
+    const client = Object.fromEntries(
+      (Object.keys(real) as (keyof GitlabClient)[]).map((k) => [
+        k,
+        // biome-ignore lint/suspicious/noExplicitAny: forwards every client method unchanged
+        async (...a: any[]) => (current() ? (real[k] as any)(...a) : stoppedResult),
+      ]),
+    ) as unknown as GitlabClient;
+    const storage: GitlabStorePorts = {
+      load: () => cfg.storage.load(),
+      save: async (text) => {
+        if (current()) await cfg.storage.save(text);
+      },
+    };
+    const poller = new GitlabPoller({
+      client,
+      origin: cfg.origin,
+      projects: cfg.projects,
+      storage,
+      log,
+      sink: {
+        gitlab: (v) => {
+          if (current()) hub.ingestGitlab(v, now());
+        },
+        markOk: (source, at) => {
+          if (current()) hub.markOk(source, at);
+        },
+        markError: (source, message) => {
+          if (current()) hub.markError(source, message);
+        },
+      },
+    });
+    gitlabPoller = poller;
+    const gitlabLoop = async (): Promise<void> => {
+      gitlabTimer = null;
+      if (!current()) return;
+      let delay = GITLAB_SLOW_MS;
+      try {
+        delay = await poller.poll(now());
+      } catch (err) {
+        log(`gitlab poll failed: ${String(err)}`);
+        try {
+          if (current()) hub.markError(GITLAB_SOURCE, "poll failed");
+        } catch {
+          // keep the retry
+        }
+      }
+      if (current()) gitlabTimer = later(delay, () => void gitlabLoop());
+    };
+    void (async () => {
+      try {
+        await poller.start();
+      } catch (err) {
+        log(`gitlab store unreadable: ${String(err)}`);
+      }
+      if (current()) gitlabTimer = later(0, () => void gitlabLoop());
+    })();
+  };
+  const gitlabApi: NonNullable<RunningHub["gitlab"]> = {
+    seen: async (id) => void (await gitlabPoller?.seen(id, now())),
+    refreshUnit: async (id) => void (await gitlabPoller?.refreshUnit(id, now())),
+    targetUrl: async (id) => (await gitlabPoller?.targetUrl(id)) ?? null,
+  };
+
   if (c.pins || c.focus)
     pollDesktop({ hub, ports: { pins: c.pins ?? null, focus: c.focus ?? null }, now, log, later });
   const drift = c.drift;
@@ -287,8 +414,13 @@ export async function startHub(c: HubConfig): Promise<RunningHub> {
     addSource: (src) => {
       if (!stopped) void scanLoop(src);
     },
+    setGitlab,
+    get gitlab() {
+      return gitlabPoller ? gitlabApi : null;
+    },
     stop: async () => {
       stopped = true;
+      stopGitlab();
       for (const t of timers) clearTimeout(t);
       timers.clear();
       await listener.close();

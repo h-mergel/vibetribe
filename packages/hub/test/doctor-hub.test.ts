@@ -62,6 +62,7 @@ const state = (o: Partial<HubState> = {}): HubState => ({
     "sessions:win": { health: "ok", lastAt: 1, error: null },
   },
   recent: [],
+  gitlab: null,
   invalidEnvelopes: 0,
   ...o,
 });

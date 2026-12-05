@@ -40,9 +40,11 @@ export class VibeTribeAction extends SingletonAction {
       device: ev.action.device.id,
       row: c.row,
       column: c.column,
-      ...(this.#role === "home"
-        ? { deviceType: ev.action.device.type, back: ev.payload.settings.back === true }
+      // both keys lead into a bundled profile, which exists only for one device type
+      ...(this.#role === "home" || this.#role === "pipelines"
+        ? { deviceType: ev.action.device.type }
         : {}),
+      ...(this.#role === "home" ? { back: ev.payload.settings.back === true } : {}),
     });
   }
 
