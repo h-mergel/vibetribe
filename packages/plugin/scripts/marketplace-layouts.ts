@@ -104,3 +104,17 @@ export function deckGallerySvg(deck: Raster): string {
   ${bracket([limitsLeft, aboveY], [limitsRight, aboveY], -12, limitsRight - 60, 72, "Limits")}
   ${bracket([calmLeft, belowY], [calmRight, belowY], 12, (calmLeft + calmRight) / 2, 920, "Calm")}`);
 }
+
+/** The pipelines profile on the device, with what GitLab adds beside it. */
+export function pipelinesGallerySvg(deck: Raster): string {
+  const place = placeDevice(700, 150, 1160);
+  return canvas(`
+  <text x="64" y="300" font-size="60" font-weight="bold" fill="#FFFFFF">GitLab pipelines</text>
+  <text x="66" y="352" font-size="30" fill="${MUTED}">Optional, off by default</text>
+  <text x="66" y="460" font-size="32" fill="${TEXT}">Your main branches and</text>
+  <text x="66" y="502" font-size="32" fill="${TEXT}">your own pipelines.</text>
+  <text x="66" y="580" font-size="32" fill="${TEXT}">Red until you have seen it.</text>
+  <text x="66" y="658" font-size="32" fill="${TEXT}">One press opens</text>
+  <text x="66" y="700" font-size="32" fill="${TEXT}">the failed job.</text>
+  ${deviceImage(deck, place)}`);
+}

@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 import { HAS_DEJAVU, svgToPng } from "@vibetribe/render/png";
-import { composeDeck } from "./marketplace-deck";
+import { composeDeck, PIPELINE_TILES } from "./marketplace-deck";
 import {
   BACKGROUND,
   deckGallerySvg,
@@ -11,6 +11,7 @@ import {
   GALLERY_WIDTH,
   GREEN,
   MUTED,
+  pipelinesGallerySvg,
   TEXT,
   thumbnailSvg,
 } from "./marketplace-layouts";
@@ -30,6 +31,7 @@ const THUMBNAIL = "thumbnail.png";
 const DECK_IMAGE = "gallery-1-deck.png";
 const TILES_IMAGE = "gallery-2-tiles.png";
 const SETUP_IMAGE = "gallery-3-setup.png";
+const PIPELINES_IMAGE = "gallery-4-pipelines.png";
 
 /** The picture scaled to fit 1920×960 and centered on the README's background. */
 export function galleryPng(picture: Buffer): Buffer {
@@ -126,15 +128,20 @@ export function writeMedia(repo: string, out: string, deviceImage: string): Medi
     return {
       written: always,
       skipped: {
-        names: [THUMBNAIL, DECK_IMAGE],
+        names: [THUMBNAIL, DECK_IMAGE, PIPELINES_IMAGE],
         reason: `no device image at ${deviceImage} (set VIBETRIBE_DEVICE_IMAGE or copy it there)`,
       },
     };
-  const deck = composeDeck(decodePng(readFileSync(deviceImage)));
+  const device = decodePng(readFileSync(deviceImage));
+  const deck = composeDeck(device);
   return {
     written: [
       write(THUMBNAIL, svgToPng(thumbnailSvg(deck), GALLERY_WIDTH)),
       write(DECK_IMAGE, svgToPng(deckGallerySvg(deck), GALLERY_WIDTH)),
+      write(
+        PIPELINES_IMAGE,
+        svgToPng(pipelinesGallerySvg(composeDeck(device, PIPELINE_TILES)), GALLERY_WIDTH),
+      ),
       ...always,
     ],
     skipped: null,

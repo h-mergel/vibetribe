@@ -41,7 +41,12 @@ describe("marketplace media", () => {
     const image = join(out, "device.png");
     writeFileSync(image, device);
     const { written, skipped } = writeMedia(repo, join(out, "media"), image);
-    const pictures = ["thumbnail.png", "gallery-1-deck.png", "gallery-2-tiles.png"];
+    const pictures = [
+      "thumbnail.png",
+      "gallery-1-deck.png",
+      "gallery-2-tiles.png",
+      "gallery-4-pipelines.png",
+    ];
     expect(skipped).toBeNull();
     expect([...written].sort()).toEqual([...pictures, "gallery-3-setup.png", "icon.png"].sort());
     expect(readdirSync(join(out, "media")).sort()).toEqual([...written].sort());
@@ -51,13 +56,19 @@ describe("marketplace media", () => {
     const thumbnail = readFileSync(join(out, "media", "thumbnail.png"));
     const gallery = readFileSync(join(out, "media", "gallery-1-deck.png"));
     expect(thumbnail.equals(gallery)).toBe(false);
+    const pipelines = readFileSync(join(out, "media", "gallery-4-pipelines.png"));
+    expect(pipelines.equals(gallery)).toBe(false);
   }, 30_000);
 
-  it("without the device image skips only the two device images and says why", () => {
+  it("without the device image skips only the three device images and says why", () => {
     const out = mkdtempSync(join(tmpdir(), "vt-media-"));
     const missing = join(out, "no-such-device.png");
     const { written, skipped } = writeMedia(repo, join(out, "media"), missing);
-    expect(skipped?.names).toEqual(["thumbnail.png", "gallery-1-deck.png"]);
+    expect(skipped?.names).toEqual([
+      "thumbnail.png",
+      "gallery-1-deck.png",
+      "gallery-4-pipelines.png",
+    ]);
     expect(skipped?.reason).toContain(missing);
     expect(skipped?.reason).toContain("VIBETRIBE_DEVICE_IMAGE");
     expect(written).toEqual(["gallery-2-tiles.png", "gallery-3-setup.png", "icon.png"]);

@@ -90,6 +90,55 @@ export const DECK_TILES: readonly Tile[] = [
   { kind: "slot", state: "no_signal", title: "Bug Triage", badge: "REM" },
 ];
 
+const pipe = (
+  project: string,
+  label: string,
+  state: "failed" | "manual" | "running" | "success" | "canceled",
+  since: string,
+  more: { own?: boolean; schedule?: boolean; fixRunning?: boolean; level?: number } = {},
+): Tile => ({
+  kind: "pipeline",
+  project,
+  label,
+  own: more.own ?? false,
+  schedule: more.schedule ?? false,
+  state,
+  fixRunning: more.fixRunning ?? false,
+  since,
+  ...(more.level === undefined ? {} : { level: more.level }),
+});
+
+/**
+ * The ready-made pipelines profile in reading order: Back, the status key with its CI row, and
+ * made-up pipelines in every state, the most urgent first.
+ */
+export const PIPELINE_TILES: readonly Tile[] = [
+  { kind: "back" },
+  pipe("shop-api", "main", "failed", "4 min", { level: 1 }),
+  pipe("web-app", "!42", "failed", "18 min", { own: true }),
+  pipe("shop-api", "fix/auth", "failed", "35 min", { own: true, fixRunning: true }),
+  pipe("web-app", "main", "manual", "1:05 h"),
+  {
+    kind: "status",
+    rows: [
+      { source: "WIN", health: "ok" },
+      { source: "WSL", health: "ok" },
+      { source: "REM", health: "ok" },
+      { source: "LIM", health: "ok" },
+      { source: "CI", health: "ok" },
+    ],
+  },
+  pipe("docs", "main", "running", "2 min"),
+  pipe("web-app", "!45", "running", "42 s", { own: true }),
+  pipe("shop-api", "main", "success", "6 h", { schedule: true }),
+  pipe("docs", "!17", "success", "9 min", { own: true }),
+  pipe("shop-api", "v2.4.0", "success", "25 min", { own: true }),
+  pipe("web-app", "feat/ui", "success", "48 min", { own: true }),
+  pipe("docs", "fix/typo", "canceled", "12 min", { own: true }),
+  { kind: "empty" },
+  { kind: "empty" },
+];
+
 /** The screen of a key in a picture of the given size. */
 export function keyQuad(width: number, height: number, column: number, row: number): Quad {
   const map = (keyX: number, keyY: number): Point => {
@@ -108,11 +157,11 @@ export function keyQuad(width: number, height: number, column: number, row: numb
 }
 
 /** A copy of the device picture with the VibeTribe tiles on its key screens. */
-export function composeDeck(device: Raster): Raster {
+export function composeDeck(device: Raster, tiles: readonly Tile[] = DECK_TILES): Raster {
   if (device.width * 2 !== device.height * 3)
     throw new Error(`device image must be 3:2, is ${device.width}×${device.height}`);
   const deck = { ...device, data: Uint8Array.from(device.data) };
-  DECK_TILES.forEach((tile, i) => {
+  tiles.forEach((tile, i) => {
     const data = renderPixels(render(tile), TILE_PIXELS);
     warpTile(
       deck,
