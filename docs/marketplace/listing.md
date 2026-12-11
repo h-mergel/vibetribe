@@ -15,6 +15,7 @@ All your Claude Code sessions on one deck: who needs you, for how long – one p
 Running several Claude Code sessions at once? VibeTribe shows each one on its own key: whether it waits for your approval, has a question, hit an error or is done – and for how long. One press opens the session in Claude Desktop; the inbox key cycles through everything that is waiting.
 
 - Sessions from Windows, WSL or your Mac, the Code tab in Claude Desktop and Remote Control sessions on other machines
+- Sessions of opencode 2 as well, if you use it: next to your Claude Code sessions, with `WIN`, `WSL` or `MAC` in a light box
 - Calm until you are needed: only sessions that need you get a thick frame; a new request breathes briefly
 - One live key for your main screen: a circle of dots shows who is waiting and how many; a press opens the ready-made VibeTribe profile, and its Back key returns you
 - Your 5-hour limit and weekly limit with a pace marker, and extra usage against your monthly cap
@@ -30,13 +31,14 @@ Running several Claude Code sessions at once? VibeTribe shows each one on its ow
 - Reads Claude Code's local session files and hook events (event names, times, tool names, working folder – never your prompts or code). From Claude Desktop it reads the list of pinned sessions and, from its session files, when you last opened a session.
 - Reads your Claude Code login (OAuth token; on a Mac from the login keychain, only while it is unlocked, never with a dialog) to ask Anthropic for your usage limits and your list of remote sessions; it never stores the token. When the login has expired, it may run your own `claude` CLI (`claude -p /cost`, no model call) so Claude Code refreshes its login.
 - On your click only: adds its hooks and a statusline passthrough to `~/.claude/settings.json` (with a backup) and writes its reporter plus a copy of Stream Deck's Node.js (about 90 MB) to `%USERPROFILE%\.vibetribe` (on a Mac `~/.vibetribe`). "Remove hooks" takes the hooks out again; delete that folder to remove the files too.
+- If opencode is on your computer, the same click adds a small plugin to it (`~/.config/opencode/plugins/vibetribe.js`), and "Remove hooks" deletes it. It tells VibeTribe what each opencode session is doing: state, tool names, session title and working folder – never your prompts or code.
 - Runs a small HTTP server on 127.0.0.1 only, protected by a token.
 - Only if you switch on GitLab pipelines: asks the one GitLab address you set for your pipelines, over HTTPS with your own personal access token (scope `read_api`). The token is stored encrypted with Windows DPAPI in `%USERPROFILE%\.vibetribe`, on a Mac in your login keychain; it is never logged and never sent anywhere else.
 - Uses interfaces of Claude Code and Claude Desktop that are not documented; an update of either can break parts of VibeTribe until it is updated.
 
 **Requirements:** Windows 10 or later or macOS 13 or later, Stream Deck app 7.1 or later, a Stream Deck MK.2 (other models work, but are not designed for), Claude Code signed in; limits and remote sessions need the `claude` CLI (Claude Desktop alone isn't enough). Sessions in WSL need Node.js 20 or later inside WSL. On a Mac, VibeTribe finds `claude` in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` or `/usr/local/bin`.
 
-VibeTribe is an independent open-source project (MIT) and is not affiliated with, endorsed or sponsored by Anthropic or GitLab Inc. Claude and Claude Code are trademarks of Anthropic. GITLAB is a trademark of GitLab Inc. in the United States and other countries and regions.
+VibeTribe is an independent open-source project (MIT) and is not affiliated with, endorsed or sponsored by Anthropic, the makers of opencode or GitLab Inc. Claude and Claude Code are trademarks of Anthropic. GITLAB is a trademark of GitLab Inc. in the United States and other countries and regions.
 
 ## Links
 
@@ -50,6 +52,12 @@ Developer Tools
 ## Platform
 
 Windows and macOS.
+
+## Release notes 1.3.0.0
+
+- opencode: sessions of opencode 2 now show next to your Claude Code sessions, with working, approval, question, done and error; one press opens the session in opencode Desktop. Their `WIN`, `WSL` or `MAC` stands in a light box. Sessions in WSL show too, but cannot be opened from the deck yet.
+- After this update the status key shows "Setup" once, also if you don't use opencode. Open the key settings and click "Update hooks"; if opencode is installed, this adds VibeTribe's plugin to it. Restart opencode afterwards.
+- GitLab pipelines: a pipeline key no longer stays empty or out of date while several Claude sessions wait for you.
 
 ## Release notes 1.2.0.0
 

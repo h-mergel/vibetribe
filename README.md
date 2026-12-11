@@ -4,12 +4,12 @@
 
 <p align="center">
   <b>Who needs you, for how long – one press takes you there.</b><br>
-  A Stream Deck plugin for all your Claude Code sessions, plus your 5-hour limit, weekly limit and extra usage.
+  A Stream Deck plugin for all your Claude Code and opencode sessions, plus your 5-hour limit, weekly limit and extra usage.
 </p>
 
 <p align="center">
   <a href="https://github.com/h-mergel/vibetribe/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/h-mergel/vibetribe/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://marketplace.elgato.com/product/vibetribe-823b820e-a42b-4b75-8c65-a1045c7053ec"><img alt="Elgato Marketplace: version 1.1, free" src="https://img.shields.io/badge/Elgato%20Marketplace-1.1%20·%20free-FFB524?style=flat-square&labelColor=0E1116"></a>
+  <a href="https://marketplace.elgato.com/product/vibetribe-823b820e-a42b-4b75-8c65-a1045c7053ec"><img alt="Elgato Marketplace: version 1.2, free" src="https://img.shields.io/badge/Elgato%20Marketplace-1.2%20·%20free-FFB524?style=flat-square&labelColor=0E1116"></a>
   <img alt="Platform: Windows 10+ with optional WSL2, macOS 13+" src="https://img.shields.io/badge/Windows%2010%2B%20·%20WSL2-macOS%2013%2B-3D8EF5?style=flat-square&labelColor=0E1116">
   <img alt="Stream Deck SDK v3, app 7.1+" src="https://img.shields.io/badge/Stream%20Deck-SDK%20v3%20·%207.1%2B-A9B2BF?style=flat-square&labelColor=0E1116">
   <img alt="Node.js 24+" src="https://img.shields.io/badge/node-%E2%89%A524-30D6A4?style=flat-square&labelColor=0E1116">
@@ -27,6 +27,7 @@
 Run a few Claude Code sessions in parallel and you quickly lose track: which one is waiting for approval? Which one is done? Which one has been stuck on a question for ten minutes? VibeTribe puts the answer on the keys of an **Elgato Stream Deck MK.2**. Every tile shows **state, waiting time and origin** – and one press opens the session in Claude Desktop.
 
 - **Every source on one deck:** Windows, WSL or your Mac, the Code tab in Claude Desktop, and Remote Control sessions on other machines.
+- **opencode too:** sessions of opencode 2 show on the same keys ([opencode](#opencode-optional)).
 - **Calm until you're needed:** only sessions that need you get a thick frame and a tint. A new request breathes for its first 30 s, then pulses briefly once a minute – never more than two keys at once.
 - **One press takes you there:** press a slot to open its session in Claude Desktop; the inbox key cycles through everything that's waiting. Opening a session in Claude Desktop yourself counts as seen too.
 - **Your pins first:** sessions pinned in Claude Desktop's sidebar keep their keys (switchable).
@@ -69,7 +70,7 @@ Every state is **triple-coded** – color, a distinct shape and a word – so it
 | **Idle** | waiting quietly | calm |
 | **Offline** | remote session without a signal (90 s) | dashed, removed after 210 s |
 
-The origin is always in the bottom right: `WIN`, `WSL`, `MAC` or `REM`. Waiting time reads `42 s`, `3 min`, `1:05 h`, `12 h`.
+The origin is always in the bottom right: `WIN`, `WSL`, `MAC` or `REM`; for an [opencode](#opencode-optional) session it stands in a light box. Waiting time reads `42 s`, `3 min`, `1:05 h`, `12 h`.
 
 ### Set up in one click
 
@@ -116,6 +117,23 @@ Page 2  │ Slot 5 │ Slot 6 │ Slot 7 │ Slot 8
 Slots are stable: a session keeps its slot for as long as it lives. Sessions that need attention push calm ones out of the slots; anything that doesn't fit is counted on the inbox as `+N`. Add as many slot keys as you like – the plugin uses every one you place.
 
 **Pinned sessions:** with *Prefer pinned sessions* on (click a slot key in the Stream Deck app; the checkbox is in its settings, on by default), sessions pinned in Claude Desktop's sidebar win a slot over unpinned ones in the same state, and alarms push out unpinned sessions first. A running session still beats a pinned one that is idle.
+
+## opencode (optional)
+
+VibeTribe also shows the sessions of [opencode](https://opencode.ai) 2, on the same keys as Claude Code's. Their origin stands in a light box.
+
+1. Install opencode and start it once.
+2. In the settings of any VibeTribe key, click **Set up hooks** or **Update hooks**. If opencode is there, this also adds VibeTribe's plugin to it (`~/.config/opencode/plugins/vibetribe.js`). For opencode in WSL, click **Set up in WSL**.
+3. Restart opencode. A key appears as soon as you send something.
+
+- **A press** opens the session in opencode Desktop. Sessions in WSL have no jump yet (`No link`).
+- **A key leaves** when you delete or archive its session, about 35 s after opencode quits, or after 30 min in which nothing ran, waited for you or stood unseen. opencode doesn't report closed windows.
+- **What the plugin reports:** state, tool names, session title and working folder, to the hub on your own machine – never prompts or content. If VibeTribe isn't running, nothing happens.
+- **Limits** stay Claude's: opencode has no counterpart to the 5-hour and weekly limit.
+- **Remove hooks** deletes the plugin again.
+- Tested with opencode 2.5 on Windows and in WSL; not yet on a Mac.
+
+<sub>VibeTribe is not affiliated with, endorsed or sponsored by the makers of opencode.</sub>
 
 ## GitLab pipelines (optional)
 
@@ -181,14 +199,14 @@ Architecture: ports & adapters, dependencies point inward only (`plugin → rend
 
 ## Install from the Marketplace
 
-1. Install [VibeTribe from the Elgato Marketplace](https://marketplace.elgato.com/product/vibetribe-823b820e-a42b-4b75-8c65-a1045c7053ec) (free), or open the **Marketplace** in the Stream Deck app and search for **VibeTribe**. The Marketplace has version 1.1 for Windows, with [GitLab pipelines](#gitlab-pipelines-optional) and the **API Credits** key. macOS comes with the next version, 1.2, which is in Elgato's review; until it is out, install on a Mac [from source](#install-from-source).
+1. Install [VibeTribe from the Elgato Marketplace](https://marketplace.elgato.com/product/vibetribe-823b820e-a42b-4b75-8c65-a1045c7053ec) (free), or open the **Marketplace** in the Stream Deck app and search for **VibeTribe**. The Marketplace has version 1.2 for Windows and macOS. [opencode](#opencode-optional) comes with the next version, 1.3, which is in Elgato's review; until it is out, install [from source](#install-from-source) to use it.
 2. Drag the action **VibeTribe** from the category of the same name onto your main screen. A press opens the ready-made profile with all the keys, so you don't have to place them one by one. The app may ask you to confirm the profile on that first press. Prefer your own layout? Drag Status, Inbox, 5h, Week, Extra and as many Session slots as you like instead (see [Layout and keys](#layout-and-keys)).
 3. Click the VibeTribe key in the Stream Deck app. Under **Claude Code hooks**, click **Set up hooks**. Until you do, the status key shows `Setup`. On a Mac this is the only step: there is no WSL section.
 4. Sessions in WSL (Windows only)? Click **Set up in WSL** in the same place (it appears once VibeTribe has found your default WSL distribution). It needs Node.js 20 or later inside WSL; if it is missing or too old, the settings say so.
 
 Your Claude settings stay untouched until that click. Setup adds 15 hook events and a statusline passthrough to `~/.claude/settings.json` – with a backup next to it (`settings.json.vibetribe-<time>.bak`), atomically and idempotently; other entries and your own statusline keep working. It also writes the reporter (`reporter.mjs`) and a copy of Stream Deck's Node.js that runs it (`node-<version>.exe`, about 90 MB) to `%USERPROFILE%\.vibetribe` – on a Mac `node-<version>` in `~/.vibetribe` – because Stream Deck's own Node.js moves with every app update. On a Mac, setup refuses a home folder whose path contains `"`, `$`, `` ` `` or `\` and changes nothing. Claude Code sessions report to VibeTribe as soon as they pick up the new settings; restart a session that stays missing.
 
-After a plugin update the status key may show `Setup` again: click **Update hooks**. Windows users see this once after updating to the version with macOS support.
+After a plugin update the status key may show `Setup` again: click **Update hooks**. Everyone sees this once after updating to version 1.3.
 
 **On a Mac** the limits, remote sessions and an optional GitLab token come from your login keychain. VibeTribe never shows a keychain dialog: while the keychain is locked, the limit keys and remote sessions show `Sign in` until you unlock it. A password prompt you see then comes from Claude Code itself, not from VibeTribe.
 
@@ -295,7 +313,7 @@ Logs live in `%APPDATA%\vibetribe\logs\`, on a Mac in `~/Library/Application Sup
 </tr>
 </table>
 
-**What is written:** only your click in the key settings changes `~/.claude/settings.json` (see [Install from the Marketplace](#install-from-the-marketplace)). On its own, the plugin writes only to its folders: the token and the port file in `%USERPROFILE%\.vibetribe`, logs and caches in `%APPDATA%\vibetribe` (on a Mac `~/.vibetribe`, where a press on `Sign in` also writes `sign-in.command`, and `~/Library/Application Support/vibetribe`). On a Mac it writes to the keychain only when you save or remove a GitLab token.
+**What is written:** only your click in the key settings changes `~/.claude/settings.json` (see [Install from the Marketplace](#install-from-the-marketplace)) and adds the plugin to [opencode](#opencode-optional). On its own, the plugin writes only to its folders: the token and the port file in `%USERPROFILE%\.vibetribe`, logs and caches in `%APPDATA%\vibetribe` (on a Mac `~/.vibetribe`, where a press on `Sign in` also writes `sign-in.command`, and `~/Library/Application Support/vibetribe`). On a Mac it writes to the keychain only when you save or remove a GitLab token.
 
 The hub listens on `127.0.0.1` only, rejects browser requests and requires a bearer token for write endpoints (32 random bytes, readable by the owner only). Hooks fail open: they never make Claude Code fail – the reporter gives up after 300 ms (hook timeout 2 s).
 
@@ -307,7 +325,7 @@ The hub listens on `127.0.0.1` only, rejects browser requests and requires a bea
 - The remote list rarely marks a turn as read, so a remote `Input` also goes calm once you have pressed its slot or landed on it from the Inbox, and stays calm until the session has something new. While Claude is still running, it stays `Input` after you look at it: that is usually a real approval request. Opening a remote session only in Claude Desktop or on claude.ai isn't detected, and after a plugin restart it shows `Input` again until you look at it again from the deck.
 - Pins only work for sessions in Claude Desktop's Code tab; pinned remote or cloud sessions are not read.
 - A session that is already open in Claude Desktop when it finishes stays `Done` until you jump to it from the deck or click another session and back.
-- `Done` of local sessions is lost on a plugin restart (remote `Done` comes back, because the remote list reports unread sessions); background jobs are kept.
+- `Done` of local sessions, opencode's included, is lost on a plugin restart (remote `Done` comes back, because the remote list reports unread sessions); background jobs are kept.
 - Non-Latin titles (e.g. Japanese) are missing from the tile font.
 
 ## Sign in
@@ -366,11 +384,13 @@ Hold the status key to open the debug page at `http://127.0.0.1:<port>/debug` (t
 ## Roadmap
 
 - [x] Release package via `pnpm plugin:pack` (`streamdeck pack`)
-- [x] [Stream Deck Marketplace listing](https://marketplace.elgato.com/product/vibetribe-823b820e-a42b-4b75-8c65-a1045c7053ec) (1.0.1, 1.1)
+- [x] [Stream Deck Marketplace listing](https://marketplace.elgato.com/product/vibetribe-823b820e-a42b-4b75-8c65-a1045c7053ec) (1.0.1, 1.1, 1.2)
 - [x] GitLab pipelines (optional) and the API Credits key
 - [x] Marketplace release 1.1 with both
 - [x] macOS as a second platform, with its own Stream Deck
-- [ ] Marketplace release 1.2 with macOS (in review)
+- [x] Marketplace release 1.2 with macOS
+- [x] opencode sessions
+- [ ] Marketplace release 1.3 with opencode (in review)
 
 ## Development
 
