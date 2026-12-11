@@ -35,7 +35,8 @@ export function contentSignature(tile: Tile): string {
 /**
  * A changed content signature is a state frame. Otherwise the frame is a breath step of a
  * breathing key, a working-dot step, or a clock: none of them may eat the breathing headroom.
- * Every frame of a pipeline key (`pipeline`), breath and state change alike, goes last.
+ * Every frame of a pipeline key (`pipeline`), breath and state change alike, goes last; the Deck
+ * sends a pipeline key's new content as a clock frame so a busy deck never leaves it blank.
  */
 export function framePriority(
   tile: Tile,

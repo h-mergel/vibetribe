@@ -46,13 +46,17 @@ async function probe(): Promise<boolean> {
   }
 }
 
-probe().then(
-  (ok) => {
-    console.log(ok ? "ok" : "failed");
-    process.exitCode = ok ? 0 : 1;
-  },
-  () => {
-    console.log("failed");
-    process.exitCode = 1;
-  },
-);
+if (process.platform === "darwin") {
+  console.log("skipped: DPAPI exists only on Windows; the Mac keeps the token in the keychain");
+  process.exitCode = 2;
+} else
+  probe().then(
+    (ok) => {
+      console.log(ok ? "ok" : "failed");
+      process.exitCode = ok ? 0 : 1;
+    },
+    () => {
+      console.log("failed");
+      process.exitCode = 1;
+    },
+  );

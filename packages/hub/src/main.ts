@@ -1,8 +1,14 @@
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { createFileLog, dataDirOf, readHubToken, windowsHubConfig, wslDistro } from "./compose";
+import { createFileLog, readHubToken, wslDistro } from "./compose";
+import { hubPlatform } from "./hub-platform";
+import { platformOf } from "./platform";
 import { ingressError, startHub } from "./runtime";
 
-const log = createFileLog(join(dataDirOf(), "logs"), "hub");
+const chosen = platformOf(process.platform, process.env);
+const p = hubPlatform(chosen.platform, process.env, homedir());
+const log = createFileLog(join(p.dataDir, "logs"), "hub");
+if (chosen.warning) log(chosen.warning);
 
 // The loops are built to survive; anything that still escapes is logged, not fatal.
 process.on("uncaughtException", (err) => log(`uncaught exception: ${String(err)}`));
@@ -11,13 +17,11 @@ process.on("unhandledRejection", (err) => log(`unhandled rejection: ${String(err
 // read once: the same value gates the start and becomes the ingress token
 const token = readHubToken();
 if (!token) {
-  process.stderr.write(
-    "VibeTribe: no token at %USERPROFILE%\\.vibetribe\\token, run `node reporter.mjs setup` first\n",
-  );
+  process.stderr.write(p.tokenHint);
   process.exit(1);
 }
 
-const { config, summary, wslSource } = await windowsHubConfig({ log, token });
+const { config, summary, wslSource } = await p.hubConfig(log, token);
 // plugin and hub.mjs never at the same time: on a taken first port this hub exits instead of
 // moving to a fallback port
 const running = await startHub({ ...config, fallbackPorts: [] });
@@ -31,10 +35,12 @@ if (failure) {
 }
 log(`started: ${summary}`);
 // wsl.exe can take seconds right after login: WSL joins once its distribution is known
-void wslDistro().then((distro) => {
-  log(`wsl: ${distro ?? "none"}`);
-  if (distro) running.addSource(wslSource(distro));
-});
+if (p.wsl && wslSource) {
+  void wslDistro().then((distro) => {
+    log(`wsl: ${distro ?? "none"}`);
+    if (distro) running.addSource(wslSource(distro));
+  });
+}
 process.stdout.write(`VibeTribe hub on http://127.0.0.1:${running.port}/debug (Ctrl+C to stop)\n`);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

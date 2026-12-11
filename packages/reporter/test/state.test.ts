@@ -19,6 +19,7 @@ function windows(over: Partial<SetupEnv> = {}): SetupEnv {
     nodePath: node,
     copyNode: { version: "24.13.1" },
     reporterSource: SOURCE,
+    opencodeSource: "// opencode",
     windowsHome: null,
     now: new Date(Date.UTC(2026, 9, 18, 9, 0, 0)),
     randomToken: () => "b".repeat(64),
@@ -110,25 +111,25 @@ describe("ensureToken", () => {
 describe("setupState", () => {
   it("is missing without settings.json, installed after setup", () => {
     const e = windows();
-    expect(setupState(e.home, SOURCE)).toBe("missing");
+    expect(setupState(e.home, SOURCE, "// opencode")).toBe("missing");
     install(e);
-    expect(setupState(e.home, SOURCE)).toBe("installed");
+    expect(setupState(e.home, SOURCE, "// opencode")).toBe("installed");
   });
 
   it("is outdated when the reporter copy differs from the bundle", () => {
     const e = windows();
     install(e);
-    expect(setupState(e.home, "// reporter bundle v3")).toBe("outdated");
+    expect(setupState(e.home, "// reporter bundle v3", "// opencode")).toBe("outdated");
     rmSync(join(e.home, ".vibetribe", "reporter.mjs"));
-    expect(setupState(e.home, SOURCE)).toBe("outdated");
+    expect(setupState(e.home, SOURCE, "// opencode")).toBe("outdated");
   });
 
   it("is outdated when the node the hooks run is gone", () => {
     const e = windows({ copyNode: undefined });
     install(e);
-    expect(setupState(e.home, SOURCE)).toBe("installed");
+    expect(setupState(e.home, SOURCE, "// opencode")).toBe("installed");
     rmSync(e.nodePath);
-    expect(setupState(e.home, SOURCE)).toBe("outdated");
+    expect(setupState(e.home, SOURCE, "// opencode")).toBe("outdated");
   });
 
   it("is missing when one hook event or the statusline lacks our entry", () => {
@@ -137,16 +138,16 @@ describe("setupState", () => {
     const path = join(e.home, ".claude", "settings.json");
     const settings = settingsOf(e.home);
     writeFileSync(path, JSON.stringify({ ...settings, statusLine: { command: "ccusage" } }));
-    expect(setupState(e.home, SOURCE)).toBe("missing");
+    expect(setupState(e.home, SOURCE, "// opencode")).toBe("missing");
     const { PreCompact: _gone, ...hooks } = settings.hooks;
     writeFileSync(path, JSON.stringify({ ...settings, hooks }));
-    expect(setupState(e.home, SOURCE)).toBe("missing");
+    expect(setupState(e.home, SOURCE, "// opencode")).toBe("missing");
   });
 
   it("is missing when settings.json is no JSON object", () => {
     const e = windows();
     mkdirSync(join(e.home, ".claude"));
     writeFileSync(join(e.home, ".claude", "settings.json"), "{ nope");
-    expect(setupState(e.home, SOURCE)).toBe("missing");
+    expect(setupState(e.home, SOURCE, "// opencode")).toBe("missing");
   });
 });

@@ -7,13 +7,7 @@ import {
 } from "@vibetribe/hub";
 import type { HookEnvelope } from "@vibetribe/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  parseMaxFrames,
-  parseVariant,
-  pollNowLine,
-  type RunningVibeTribe,
-  startVibeTribe,
-} from "../src/compose";
+import { pollNowLine, type RunningVibeTribe, startVibeTribe } from "../src/compose";
 import { defaultMk2Layout } from "../src/deck/keys";
 import { BUNDLED_PROFILE, BUNDLED_PROFILE_DEVICE_TYPE } from "../src/ids";
 import { MemorySurface } from "../src/memory-surface";
@@ -585,14 +579,6 @@ describe("startVibeTribe", () => {
     expect(surface.urls).toHaveLength(1);
   });
 
-  it("parseVariant takes compact (any case, trimmed) and falls back to comfortable", () => {
-    expect(parseVariant(undefined)).toBe("comfortable");
-    expect(parseVariant("compact")).toBe("compact");
-    expect(parseVariant(" Compact ")).toBe("compact");
-    expect(parseVariant("comfortable")).toBe("comfortable");
-    expect(parseVariant("dense")).toBe("comfortable");
-  });
-
   it("passes the variant to the deck", async () => {
     const surface = new MemorySurface();
     app = await startVibeTribe({
@@ -608,14 +594,20 @@ describe("startVibeTribe", () => {
     await until(() => text(surface, "mk2:0:4").includes("vt-status-WIN"));
   });
 
-  it("parseMaxFrames accepts 1..100 and defaults to 10", () => {
-    expect(parseMaxFrames(undefined)).toBe(10);
-    expect(parseMaxFrames("25")).toBe(25);
-    expect(parseMaxFrames("0")).toBe(10);
-    expect(parseMaxFrames("1000")).toBe(10);
-    expect(parseMaxFrames("x")).toBe(10);
-    expect(parseMaxFrames(" 25")).toBe(10);
-    expect(parseMaxFrames("1e1")).toBe(10);
+  it("passes the platform to the deck", async () => {
+    const surface = new MemorySurface();
+    app = await startVibeTribe({
+      surface,
+      hub: { port: 0, token: "t", sources: [], usage: null },
+      log: () => {},
+      tickMs: 10,
+      maxFramesPerSecond: 100,
+      variant: "compact",
+      platform: "mac",
+    });
+    for (const k of layout) app.keyAppeared(k);
+    await until(() => text(surface, "mk2:0:4").includes("vt-status-MAC"));
+    expect(text(surface, "mk2:0:4")).not.toContain("vt-status-WIN");
   });
 });
 

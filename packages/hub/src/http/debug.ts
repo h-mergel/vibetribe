@@ -53,7 +53,7 @@ export function renderDebugHtml(
   const sessions = state.sessions
     .map(
       (s) =>
-        `<tr><td>${esc(s.badge)}</td><td>${esc(s.title)}</td><td>${esc(s.state)}</td><td>${esc(s.detail)}</td><td>${s.background.count}</td><td>${esc(s.key.host)}</td><td>${s.pid ?? "–"}</td><td>${clock(s.episodeSince, timeZone)}</td><td>${pin(s.hostSessionId)}</td></tr>`,
+        `<tr><td>${esc(s.badge)}${s.agent === "claude" ? "" : ` ${esc(s.agent)}`}</td><td>${esc(s.title)}</td><td>${esc(s.state)}</td><td>${esc(s.detail)}</td><td>${s.background.count}</td><td>${esc(s.key.host)}</td><td>${s.pid ?? "–"}</td><td>${clock(s.episodeSince, timeZone)}</td><td>${pin(s.hostSessionId)}</td></tr>`,
     )
     .join("");
   const sources = Object.entries(state.sources)

@@ -7,7 +7,7 @@ import {
   settingsPath,
   stateOfFiles,
 } from "@vibetribe/reporter/setup";
-import type { SetupResult } from "./windows";
+import type { SetupResult } from "./host";
 
 export type WslMode = "install" | "remove";
 

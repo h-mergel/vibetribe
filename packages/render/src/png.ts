@@ -1,18 +1,33 @@
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { Resvg } from "@resvg/resvg-js";
 
 /**
- * DejaVu Sans as the tiles name it. The two files of the Debian/Ubuntu package are loaded directly
- * when present (as the handoff measured, and 5x faster than a system font scan); otherwise resvg
- * searches the system fonts.
+ * DejaVu Sans as the tiles name it. The two files are loaded directly when a known folder holds
+ * both (Debian/Ubuntu package, macOS font folders, Homebrew; 5x faster than a system font scan);
+ * otherwise resvg searches the system fonts.
  */
-const DEJAVU = [
-  "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-];
-export const HAS_DEJAVU = DEJAVU.every((f) => existsSync(f));
-const FONT = HAS_DEJAVU
-  ? { fontFiles: DEJAVU, loadSystemFonts: false, defaultFontFamily: "DejaVu Sans" }
+export function dejavuDir(home: string, exists: (p: string) => boolean): string | null {
+  const dirs = [
+    "/usr/share/fonts/truetype/dejavu",
+    `${home}/Library/Fonts`,
+    "/Library/Fonts",
+    "/opt/homebrew/share/fonts/dejavu",
+  ];
+  return (
+    dirs.find((d) => ["DejaVuSans.ttf", "DejaVuSans-Bold.ttf"].every((f) => exists(`${d}/${f}`))) ??
+    null
+  );
+}
+
+const DIR = dejavuDir(homedir(), existsSync);
+export const HAS_DEJAVU = DIR !== null;
+const FONT = DIR
+  ? {
+      fontFiles: [`${DIR}/DejaVuSans.ttf`, `${DIR}/DejaVuSans-Bold.ttf`],
+      loadSystemFonts: false,
+      defaultFontFamily: "DejaVu Sans",
+    }
   : { loadSystemFonts: true, defaultFontFamily: "DejaVu Sans" };
 
 /** A tile-sized canvas without the ground, so a bounding box is the fragment alone. */

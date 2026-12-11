@@ -9,10 +9,11 @@ import {
   type SessionKey,
   SessionStore,
 } from "@vibetribe/core";
-import type { Envelope } from "@vibetribe/protocol";
+import type { Envelope, OpencodeEnvelope } from "@vibetribe/protocol";
 import { type BackgroundFile, PendingBackgrounds, type SavedRecord } from "./background/records";
 import { GITLAB_SOURCE, type GitlabView } from "./gitlab/poller";
 import { normalizeHook } from "./normalize";
+import { normalizeOpencode, opencodeKey } from "./opencode";
 import type { RemoteSession } from "./remote/api";
 import { LocalBridges } from "./remote/local-bridges";
 import { REMOTE_HOST, REMOTE_SOURCE } from "./remote/names";
@@ -69,6 +70,10 @@ export class Hub {
   }
 
   ingest(env: Envelope, at: number): void {
+    if (env.kind === "opencode") {
+      this.#ingestOpencode(env, at);
+      return;
+    }
     this.markOk(`hooks:${env.source.host}`, at);
     if (env.kind === "statusline") {
       this.#limits.ingestStatusline(
@@ -92,6 +97,17 @@ export class Hub {
         this.#recent.splice(0, this.#recent.length - this.#recentLimit);
     }
     this.#notify();
+  }
+
+  #ingestOpencode(env: OpencodeEnvelope, at: number): void {
+    this.#store.alive(env.instance, at);
+    const known = new Set(env.replay ? this.#store.view(at).map((v) => v.id) : []);
+    for (const item of env.items) {
+      if (known.has(keyOf(opencodeKey(env, item)))) continue;
+      for (const ev of normalizeOpencode(env, item, at))
+        this.#removals.push(...this.#store.apply(ev));
+    }
+    if (env.items.length > 0) this.#notify();
   }
 
   /** "Seen" comes from the deck or from Claude Desktop (spec §4.4); unknown sessions are ignored. */

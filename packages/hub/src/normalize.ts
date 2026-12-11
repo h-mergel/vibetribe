@@ -22,12 +22,9 @@ interface Base {
   cwd: string;
 }
 
-/**
- * The reporter names the OS of its machine (protocol v1 stays as it is); for the hub a Mac is
- * another machine, so its sessions are remote (badge REM).
- */
+/** The reporter names the OS of its machine (protocol v1 stays as it is); it is the host kind. */
 export function hostKindOf(os: OsKind): HostKind {
-  return os === "mac" ? "remote" : os;
+  return os;
 }
 
 export function backgroundKind(type: string): BackgroundKind {

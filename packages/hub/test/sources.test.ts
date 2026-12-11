@@ -452,3 +452,38 @@ describe("WslSessionSource carry-forward", () => {
     expect(ids(await src.scan(2))).toEqual([]);
   });
 });
+
+describe("session files carrying a macOS lstart procStart", () => {
+  const LSTART = "Sun Dec  6 18:48:07 2026";
+
+  it("Windows source rejects them and keeps the cached creation time", async () => {
+    const dir = "C:\\Users\\H\\.claude\\sessions";
+    const creationCalls: number[][] = [];
+    const src = new WindowsSessionSource({
+      dir,
+      fs: fakeFs({ [`${dir}\\100.json`]: sessionJson(100, "a", LSTART) }),
+      isAlive: () => true,
+      creationTimes: async (pids) => {
+        creationCalls.push(pids);
+        return new Map(pids.map((p) => [p, 1_791_624_889_863]));
+      },
+    });
+    expect((await src.scan(1)).sessions).toEqual([]);
+    await src.scan(2);
+    expect(creationCalls).toEqual([[100]]);
+  });
+
+  it("WSL source rejects them against the /proc ticks", async () => {
+    const dir = "\\\\wsl.localhost\\Ubuntu\\home\\h\\.claude\\sessions";
+    const src = new WslSessionSource({
+      distro: "Ubuntu",
+      fs: fakeFs({ [`${dir}\\5.json`]: sessionJson(5, "a", LSTART) }),
+      isRunning: async () => true,
+      home: async () => "/home/h",
+      listProc: async () => ["5"],
+      readStat: async () => "1 (claude) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 921344 0 0",
+    });
+    const snap = await src.scan(1);
+    expect("sessions" in snap && snap.sessions).toEqual([]);
+  });
+});

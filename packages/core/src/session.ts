@@ -1,5 +1,6 @@
 import { isAlarm } from "./ranking";
 import type {
+  Agent,
   BackgroundKind,
   BackgroundTask,
   CoreEvent,
@@ -20,6 +21,11 @@ export interface Episode {
 export interface SessionRecord {
   key: SessionKey;
   hostKind: HostKind;
+  agent: Agent;
+  /** opencode: the process that reported it last */
+  instance: string | null;
+  /** a title that came with events; a session file's name wins */
+  title: string | null;
   cwd: string;
   file: SessionFileInfo | null;
   fileLinkedAt: number | null;
@@ -38,6 +44,8 @@ export interface SessionRecord {
   lastRealPromptAt: number | null;
   createdAt: number;
   lastEventAt: number;
+  /** when the user last saw it; null = never */
+  seenAt: number | null;
 }
 
 const STOP_DEDUPE_MS = 10_000;
@@ -52,10 +60,14 @@ export function newSession(
   hostKind: HostKind,
   at: number,
   cwd: string,
+  agent: Agent = "claude",
 ): SessionRecord {
   return {
     key,
     hostKind,
+    agent,
+    instance: null,
+    title: null,
     cwd,
     file: null,
     fileLinkedAt: null,
@@ -70,6 +82,7 @@ export function newSession(
     lastRealPromptAt: null,
     createdAt: at,
     lastEventAt: at,
+    seenAt: null,
   };
 }
 
@@ -140,10 +153,12 @@ function clearToolWaits(
 export function applyEvent(rec: SessionRecord, ev: CoreEvent): void {
   if (ev.type === "seen") {
     if (rec.episode) rec.episode.seen = true;
+    rec.seenAt = ev.at;
     return;
   }
   const before = deriveState(rec);
   rec.lastEventAt = ev.at;
+  if (ev.instance) rec.instance = ev.instance;
   switch (ev.type) {
     case "session_start":
       if (ev.cwd) rec.cwd = ev.cwd;
@@ -227,6 +242,15 @@ export function applyEvent(rec: SessionRecord, ev: CoreEvent): void {
       break;
     case "subagent_stop":
       if (rec.background.delete(ev.agentId)) rec.backgroundChangedAt = ev.at;
+      break;
+    case "interrupted":
+      rec.phase = "idle";
+      rec.waits.clear();
+      rec.detail = null;
+      rec.errorType = null;
+      break;
+    case "renamed":
+      rec.title = ev.title;
       break;
     case "compact":
       rec.phase = "working";

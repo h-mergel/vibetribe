@@ -90,6 +90,7 @@ export function slotTile(v: SessionView, ctx: SlotContext): SlotTile {
     title: tileTitle(v.title, v.cwd),
     state: v.state,
     badge: v.badge,
+    agent: v.agent,
     wait:
       isWaitingState(v.state) && since !== null
         ? waitSeconds(since, clockAt, ctx.clockStepS)

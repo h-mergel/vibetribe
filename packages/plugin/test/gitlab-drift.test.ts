@@ -1,6 +1,7 @@
 import { type GitlabClient, ok, skipped } from "@vibetribe/hub";
 import { describe, expect, it } from "vitest";
 import { gitlabDrift, readGitlabSettings } from "../scripts/gitlab-drift";
+import type { GitlabTokens } from "../src/gitlab/tokens";
 
 const SECRET = "glpat-fake-token";
 const on = { enabled: true, origin: "https://gitlab.example.com", projects: [5] };
@@ -28,7 +29,7 @@ describe("gitlabDrift", () => {
 
   it("reads no token and asks nothing when GitLab is off", async () => {
     const loads: string[] = [];
-    const store = {
+    const store: Pick<GitlabTokens, "load"> = {
       load: async (origin: string) => {
         loads.push(origin);
         return SECRET;

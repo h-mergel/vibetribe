@@ -2,6 +2,8 @@
 
 VibeTribe is a Stream Deck MK.2 plugin that shows all of a developer's Claude Code sessions (Windows, WSL, Claude Desktop, Remote Control): who needs attention, since when, and one press opens the session. It also shows the 5-hour and weekly limits and extra usage.
 
+opencode sessions come from a plugin that setup puts into opencode (ADR 0015).
+
 - Binding spec (German): `docs/superpowers/specs/2026-10-10-vibetribe-design.md`
 - Decisions: `docs/adr/`
 - All commands and debugging: `docs/development.md`
@@ -15,12 +17,12 @@ Product text, code, comments, commits, ADRs and agent guides are English.
 - Never read conversation content (transcripts, prompts).
 - Ask the machine's owner before changing their real setup: hook setup, `pnpm plugin:deploy`, `pnpm profile:layout … --write`, starting `hub.mjs`, restarting their Stream Deck app. Reading what a task needs doesn't require asking; `pnpm drift` is always fine.
 - Model calls exist only in `pnpm e2e:live --spend-tokens`, on the owner's explicit request. Never in tests, CI, the hub or the plugin.
-- Tests never touch ports 43710, 37710, 31710 or 25710, the real `%APPDATA%\Elgato`, `%APPDATA%\vibetribe`, `%USERPROFILE%\.vibetribe`, Claude Desktop folders, `~/.claude`, the network or a model.
+- Tests never touch ports 43710, 37710, 31710 or 25710, the real `%APPDATA%\Elgato`, `%APPDATA%\vibetribe`, `%USERPROFILE%\.vibetribe`, `~/.vibetribe`, `~/Library/Application Support/*` (Stream Deck, `vibetribe`, Claude), Claude Desktop folders, `~/.claude`, the keychain, the network or a model. They never run `/usr/bin/security`, `/usr/bin/osascript`, `/usr/bin/open` or `/bin/ps`; Mac adapters get fakes.
 - The raw Elgato device image (`assets-local/`) never enters git.
 
 ## Environment
 
-The repo lives in Linux or WSL, the plugin runs on Windows. Run pnpm, node and git in the Linux environment, never from Windows against a `\\wsl.localhost` path (exceptions are marked in `docs/development.md`). Machine-specific notes belong in a git-ignored `CLAUDE.local.md`.
+The repo lives in Linux or WSL, the plugin runs on Windows; or the repo lives natively on a Mac and the plugin runs there (`corepack pnpm`, see `docs/development.md`). With WSL, run pnpm, node and git in the Linux environment, never from Windows against a `\\wsl.localhost` path (exceptions are marked in `docs/development.md`); on a Mac run them natively. Machine-specific notes belong in a git-ignored `CLAUDE.local.md`.
 
 ## Commands
 

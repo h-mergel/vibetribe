@@ -208,6 +208,32 @@ describe("windowsHubConfig", () => {
     expect(lines).toEqual([expect.stringMatching(/claude --version failed .*boom.*2\.1\.287/)]);
   });
 
+  it("with VIBETRIBE_NO_ACCOUNT=1 it never looks for claude.exe and reads no credentials", async () => {
+    const home = temp();
+    mkdirSync(join(home, ".claude"));
+    writeFileSync(
+      join(home, ".claude", ".credentials.json"),
+      JSON.stringify({ claudeAiOauth: { accessToken: "a", expiresAt: 1 } }),
+    );
+    let looked = false;
+    const { config, signIn, summary } = await windowsHubConfig({
+      log: () => {},
+      home,
+      env: { VIBETRIBE_NO_ACCOUNT: "1" },
+      token: "abc",
+      findExe: () => {
+        looked = true;
+        return "C:\\bin\\claude.exe";
+      },
+    });
+    expect(looked).toBe(false);
+    expect(signIn).toBeNull();
+    expect(await config.usage?.ports.readCredentials()).toBeNull();
+    expect(await config.remote?.ports.readCredentials()).toBeNull();
+    expect(await config.usage?.refresher.request(0)).toBe(false);
+    expect(summary).toMatch(/claude off \(VIBETRIBE_NO_ACCOUNT\)$/);
+  });
+
   it("without claude.exe it reports 'not found' and never asks for a version", async () => {
     let asked = false;
     const { summary } = await windowsHubConfig({

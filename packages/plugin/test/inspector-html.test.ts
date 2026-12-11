@@ -237,6 +237,15 @@ describe("property inspector GitLab section", () => {
     expect(p.el("glState").textContent).toBe("No token saved.");
   });
 
+  it("leaves out the brackets while the default branch is unknown", () => {
+    const p = page("dev.h2k.vibetribe.slot");
+    p.receive("sendToPropertyInspector", {
+      gitlab: view({ projects: [{ id: 7, name: "h2k/demo", defaultBranch: "", error: null }] }),
+    });
+    expect(p.el("glProjects").text()).toContain("h2k/demo");
+    expect(p.el("glProjects").text()).not.toContain("()");
+  });
+
   it("shows the connection error, and nothing while there is none", () => {
     const p = page("dev.h2k.vibetribe.slot");
     p.receive("sendToPropertyInspector", { gitlab: view() });
@@ -251,19 +260,19 @@ describe("property inspector GitLab section", () => {
   it("a GitLab view does not touch the setup section", () => {
     const p = page("dev.h2k.vibetribe.slot");
     p.receive("sendToPropertyInspector", { gitlab: view() });
-    expect(p.el("windows").textContent).toBe("");
+    expect(p.el("host").textContent).toBe("");
   });
 
   it("a setup view without the gitlab wrapper still updates the setup section", () => {
     const p = page("dev.h2k.vibetribe.slot");
     p.receive("sendToPropertyInspector", {
-      windows: "installed",
+      host: "installed",
       wsl: null,
       wslState: null,
       busy: false,
       message: null,
     });
-    expect(p.el("windows").textContent).toBe("Set up on Windows.");
+    expect(p.el("host").textContent).toBe("Set up on Windows.");
     expect(p.el("install").hidden).toBe(true);
     expect(p.el("remove").hidden).toBe(false);
     expect(p.el("glBody").hidden).toBe(true);
@@ -399,6 +408,69 @@ describe("property inspector GitLab section", () => {
       p.el("glOrigin").value = "https://gitlab.com";
       p.el("glOrigin").oninput?.();
       expect(p.el("glOriginNote").hidden).toBe(true);
+    });
+  });
+
+  it("hides the hooks and GitLab sections when the platform has neither", () => {
+    const p = page("dev.h2k.vibetribe.slot");
+    expect(p.el("hooks").hidden).toBe(false);
+    expect(p.el("gitlab").hidden).toBe(false);
+    p.receive("sendToPropertyInspector", {
+      platform: { platform: "mac", hooks: false, gitlab: false },
+    });
+    expect(p.el("hooks").hidden).toBe(true);
+    expect(p.el("gitlab").hidden).toBe(true);
+    // the platform message is not a setup view
+    expect(p.el("host").textContent).toBe("");
+  });
+
+  it("keeps both sections when the platform has them", () => {
+    const p = page("dev.h2k.vibetribe.slot");
+    p.receive("sendToPropertyInspector", {
+      platform: { platform: "windows", hooks: true, gitlab: true },
+    });
+    expect(p.el("hooks").hidden).toBe(false);
+    expect(p.el("gitlab").hidden).toBe(false);
+    expect(p.el("host").textContent).toBe("");
+  });
+
+  describe("the installed text names the platform", () => {
+    const installed = {
+      host: "installed",
+      wsl: null,
+      wslState: null,
+      busy: false,
+      message: null,
+    };
+    const mac = { platform: { platform: "mac", hooks: true, gitlab: false } };
+
+    it("on a Mac, when the view comes first", () => {
+      const p = page("dev.h2k.vibetribe.slot");
+      p.receive("sendToPropertyInspector", installed);
+      p.receive("sendToPropertyInspector", mac);
+      expect(p.el("host").textContent).toBe("Set up on this Mac.");
+    });
+
+    it("on a Mac, when the platform comes first", () => {
+      const p = page("dev.h2k.vibetribe.slot");
+      p.receive("sendToPropertyInspector", mac);
+      p.receive("sendToPropertyInspector", installed);
+      expect(p.el("host").textContent).toBe("Set up on this Mac.");
+    });
+
+    it("Windows while no platform message has come", () => {
+      const p = page("dev.h2k.vibetribe.slot");
+      p.receive("sendToPropertyInspector", installed);
+      expect(p.el("host").textContent).toBe("Set up on Windows.");
+    });
+
+    it("Windows on Windows", () => {
+      const p = page("dev.h2k.vibetribe.slot");
+      p.receive("sendToPropertyInspector", {
+        platform: { platform: "windows", hooks: true, gitlab: true },
+      });
+      p.receive("sendToPropertyInspector", installed);
+      expect(p.el("host").textContent).toBe("Set up on Windows.");
     });
   });
 

@@ -65,9 +65,9 @@
       <label><input type="checkbox" id="preferPinned" checked /> Prefer pinned sessions</label>
       <p>Sessions pinned in Claude Desktop keep their slots. Applies to all session slots.</p>
     </section>
-    <section>
+    <section id="hooks">
       <strong>Claude Code hooks</strong>
-      <p id="windows">Checking…</p>
+      <p id="host">Checking…</p>
       <button type="button" id="install" hidden>Set up hooks</button>
       <button type="button" id="remove" hidden>Remove hooks</button>
     </section>
@@ -114,7 +114,7 @@
         const HELP = "https://github.com/h-mergel/vibetribe#install-from-the-marketplace";
         const STATES = {
           missing:
-            "Not set up. Setup adds VibeTribe's hooks and a statusline passthrough to ~/.claude/settings.json (with a backup) and copies Stream Deck's Node.js (about 90 MB) to .vibetribe in your user folder to run them.",
+            "Not set up. Setup adds VibeTribe's hooks and a statusline passthrough to ~/.claude/settings.json (with a backup) and copies Stream Deck's Node.js (about 90 MB) to .vibetribe in your user folder to run them. If opencode is installed, it gets a VibeTribe plugin too.",
           outdated: "Set up, but they need an update. Setup may copy Stream Deck's Node.js again (about 90 MB).",
           installed: "Set up on Windows.",
         };
@@ -205,7 +205,9 @@
               const item = document.createElement("li");
               item.textContent = project.error
                 ? `${project.name || project.id}: ${project.error}`
-                : `${project.name} (${project.defaultBranch})`;
+                : project.defaultBranch
+                  ? `${project.name} (${project.defaultBranch})`
+                  : project.name;
               const remove = document.createElement("button");
               remove.type = "button";
               remove.textContent = "Remove";
@@ -260,11 +262,17 @@
           ask("refresh");
           toGitlab({ type: "refresh" });
         };
+        // both messages can come in either order: the status line needs the last of each
+        let lastView = null;
+        let lastPlatform = null;
         const show = (view) => {
-          $("windows").textContent = STATES[view.windows] ?? STATES.missing;
-          $("install").hidden = view.windows === "installed";
-          $("install").textContent = view.windows === "outdated" ? "Update hooks" : "Set up hooks";
-          $("remove").hidden = view.windows === "missing";
+          lastView = view;
+          const installed = lastPlatform?.platform === "mac" ? "Set up on this Mac." : STATES.installed;
+          $("host").textContent =
+            view.host === "installed" ? installed : (STATES[view.host] ?? STATES.missing);
+          $("install").hidden = view.host === "installed";
+          $("install").textContent = view.host === "outdated" ? "Update hooks" : "Set up hooks";
+          $("remove").hidden = view.host === "missing";
           $("wsl").hidden = view.wsl === null;
           $("wslName").textContent = `WSL (${view.wsl})`;
           $("wslState").textContent = WSL_STATES[view.wslState] ?? "State not known. WSL may be stopped.";
@@ -272,14 +280,22 @@
           $("installWsl").textContent = view.wslState === "outdated" ? "Update in WSL" : "Set up in WSL";
           $("removeWsl").hidden = view.wslState === "missing";
           for (const id of ["install", "remove", "removeWsl"]) $(id).disabled = view.busy;
-          $("installWsl").disabled = view.busy || view.windows !== "installed";
+          $("installWsl").disabled = view.busy || view.host !== "installed";
           $("message").textContent = view.busy ? "Working…" : (view.message?.text ?? "");
           $("message").className = view.message && !view.message.ok ? "failed" : "";
+        };
+        // sections the plugin's platform does not offer stay hidden
+        const showPlatform = (platform) => {
+          lastPlatform = platform;
+          $("hooks").hidden = platform.hooks === false;
+          $("gitlab").hidden = platform.gitlab === false;
+          if (lastView) show(lastView);
         };
         socket.onmessage = (message) => {
           const data = JSON.parse(message.data);
           if (data.event === "sendToPropertyInspector") {
             if (data.payload?.gitlab) showGitlab(data.payload.gitlab);
+            else if (data.payload?.platform) showPlatform(data.payload.platform);
             else show(data.payload);
           }
           if (data.event !== "didReceiveGlobalSettings") return;

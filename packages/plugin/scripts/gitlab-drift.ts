@@ -1,5 +1,5 @@
 /**
- * The GitLab part of `pnpm drift` (in WSL). Nothing is requested unless the GitLab settings say
+ * The GitLab part of `pnpm drift` (in WSL or on a Mac). Nothing is requested unless the GitLab settings say
  * on; the token is read through `GitlabTokenStore` and only used to build the client. Nothing here
  * prints the token, a project name or an address.
  */
@@ -20,6 +20,7 @@ import {
   type PowershellSpawn,
   powershellRunner,
 } from "../src/gitlab/token-store";
+import type { GitlabTokens } from "../src/gitlab/tokens";
 
 /**
  * Stream Deck keeps the plugin's global settings in its own store, not in a documented file, so
@@ -44,7 +45,7 @@ export async function gitlabDrift(o: {
   settings: GitlabSettings | null;
   /** %USERPROFILE% as a Linux path */
   home: string;
-  store?: Pick<GitlabTokenStore, "load">;
+  store?: Pick<GitlabTokens, "load">;
   makeClient?: (origin: string, token: string) => GitlabClient;
 }): Promise<CheckResult[]> {
   const { settings } = o;

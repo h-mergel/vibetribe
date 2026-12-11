@@ -7,6 +7,9 @@ import { runHook } from "./roles/hook";
 import { type RunPrevious, runStatusline } from "./roles/statusline";
 import { makePost } from "./send";
 
+/** The bundled opencode plugin (build.mjs). */
+declare const __OPENCODE_SOURCE__: string;
+
 const HOOK_TIMEOUT_MS = 300;
 const PREVIOUS_TIMEOUT_MS = 5_000;
 const STDIN_TIMEOUT_MS = 1_000;
@@ -103,6 +106,7 @@ async function runSetup(flags: SetupFlags, home: string): Promise<number> {
     wsl: isWsl(env),
     nodePath: process.execPath,
     reporterSource: readFileSync(process.argv[1] ?? "", "utf8"),
+    opencodeSource: __OPENCODE_SOURCE__,
     now: new Date(),
     log: (line: string) => process.stdout.write(`${line}\n`),
     gitBash: () => detectGitBash({ platform, env, exists: existsSync, exec: execText }),

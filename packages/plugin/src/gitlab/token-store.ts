@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { GitlabTokens } from "./tokens";
 
 /**
  * Runs a Windows PowerShell script with `stdin` as its input. `code` is null when the process
@@ -165,7 +166,7 @@ function asciiJson(value: unknown): string {
  * The file holds only the base64 DPAPI output of `{v:1, origin, token}`; there is no plaintext
  * fallback. Log lines are fixed words: never the token, the blob or the origin.
  */
-export class GitlabTokenStore {
+export class GitlabTokenStore implements GitlabTokens {
   private readonly path: string;
   private readonly run: RunPowerShell;
   private readonly fs: TokenFs;

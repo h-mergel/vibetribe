@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { Resvg } from "@resvg/resvg-js";
 import { build } from "esbuild";
-import { reporterBuild } from "../reporter/build.mjs";
+import { opencodePluginSource, reporterBuild } from "../reporter/build.mjs";
 
 const OUT = "dev.h2k.vibetribe.sdPlugin";
 
@@ -21,7 +21,10 @@ await build({
   target: "node24",
   // optional native accelerators of ws; absent at runtime, ws falls back to JS
   external: ["bufferutil", "utf-8-validate"],
-  define: { __REPORTER_SOURCE__: JSON.stringify(reporter) },
+  define: {
+    __REPORTER_SOURCE__: JSON.stringify(reporter),
+    __OPENCODE_SOURCE__: JSON.stringify(opencodePluginSource),
+  },
   // ws is CommonJS and require()s node built-ins; an ESM bundle needs a real require for them
   banner: {
     js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);',

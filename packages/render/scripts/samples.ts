@@ -6,10 +6,11 @@ import { REFERENCE_SAMPLES } from "./reference-samples";
 const NOW = Date.UTC(2026, 9, 10, 12, 0);
 const TZ = "Europe/Berlin";
 
-const base: SessionView = {
+export const sessionView: SessionView = {
   id: "g",
   key: { host: "wsl:Ubuntu", sessionId: "g" },
   hostKind: "wsl",
+  agent: "claude",
   badge: "WSL",
   title: "Mobile Entwicklung Northwind",
   cwd: "/home/h2k/dev/projects/acme",
@@ -39,6 +40,7 @@ const STATES: SessionState[] = [
 const bg = { count: 3, kinds: { shell: 2, agent: 1, monitor: 0, other: 0 }, stale: false };
 const still = { now: NOW, animated: false };
 const calmDeck = { now: NOW, animated: new Set<string>() };
+const base = sessionView;
 const HOME_MIX: SessionView[] = (
   ["needs_permission", "error", "done_unseen", "working", "idle", "no_signal", "idle"] as const
 ).map((state, i) => ({ ...base, id: `g${i}`, state }));
@@ -64,6 +66,13 @@ const FIVE_ROWS: StatusTile["rows"] = [
   { source: "REM", health: "off" },
   { source: "LIM", health: "stale" },
   { source: "CI", health: "missing" },
+];
+
+/** The status rows of a Mac (no WSL row, GitLab off). */
+const MAC_ROWS: StatusTile["rows"] = [
+  { source: "MAC", health: "ok" },
+  { source: "REM", health: "ok" },
+  { source: "LIM", health: "stale" },
 ];
 
 /**
@@ -173,6 +182,26 @@ export const CORE_SAMPLES: [string, Tile][] = [
       { ...still, tick: 1 },
     ),
   ]),
+  ...STATES.map((state): [string, Tile] => [
+    `core-opencode-${state}`,
+    slotTile(
+      {
+        ...base,
+        agent: "opencode",
+        state,
+        episodeSince: NOW - 59 * 60_000,
+        background: state === "done_unseen" ? bg : base.background,
+      },
+      still,
+    ),
+  ]),
+  [
+    "core-opencode-no-link",
+    slotTile(
+      { ...base, agent: "opencode", state: "needs_input" },
+      { ...still, flash: "no_target" },
+    ),
+  ],
   [
     "core-slot-breath-low",
     slotTile(
@@ -408,6 +437,26 @@ export const CORE_SAMPLES: [string, Tile][] = [
         { source: "LIM", health: "stale" },
       ],
     },
+  ],
+  ["core-status-mac", { kind: "status", rows: MAC_ROWS }],
+  ["core-status-mac-expanded", { kind: "status", expanded: true, rows: MAC_ROWS }],
+  [
+    "core-status-mac-alert",
+    { kind: "status", expanded: true, alert: "Port in use", rows: MAC_ROWS },
+  ],
+  [
+    "core-slot-mac",
+    slotTile(
+      {
+        ...base,
+        key: { host: "mac", sessionId: "g" },
+        hostKind: "mac",
+        badge: "MAC",
+        state: "needs_permission",
+        detail: "Bash",
+      },
+      still,
+    ),
   ],
 ];
 

@@ -74,6 +74,15 @@ describe("Deck status key", () => {
     expect(svgOf(STATUS)).toContain("Sources ok");
     expect(d.press(STATUS, "long", T0 + 10_000)).toEqual([{ type: "open_debug" }]);
   });
+
+  it("on a Mac a tap shows the Mac's three sources", () => {
+    const { d, svgOf } = deck({ platform: "mac" });
+    d.update(hubState(), [], T0);
+    d.press(STATUS, "short", T0 + 1_000);
+    d.tick(T0 + 1_000);
+    for (const src of ["MAC", "REM", "LIM"]) expect(svgOf(STATUS)).toContain(`vt-status-${src}`);
+    for (const src of ["WIN", "WSL"]) expect(svgOf(STATUS)).not.toContain(`vt-status-${src}`);
+  });
 });
 
 describe("Deck inbox key", () => {

@@ -18,17 +18,18 @@ paths:
 - Cloud sessions: `REMOTE_ENVIRONMENT_KINDS` in `remote/api.ts` (default `["bridge"]`, `"all"` shows every kind).
 - Bridge ids of local sessions are held by `LocalBridges` (`remote/local-bridges.ts`), not `hub.ts`.
 - Token refresh only through `claude -p /cost` (`REFRESH_ARGS` in `usage/refresh.ts`), never a model call. Each attempt logs `token refresh: ok` or `token refresh: no change`.
+- On a Mac never read the keychain (and never start `claude`) without the lock check (`KeychainCredentials`), or macOS shows a password dialog.
 
 ## Ports
 
-- WSL with mirrored networking reserves a moving block of 4096 ports on Windows too, invisible to `netstat`, and 43710 can be inside it. The plugin then binds the first free port from `FALLBACK_PORTS` (`compose.ts`) and otherwise retries every `BIND_RETRY_MS` (5 s, `http/listener.ts`).
+- WSL with mirrored networking reserves a moving block of 4096 ports on Windows too, invisible to `netstat`, and 43710 can be inside it. The plugin then binds the first free port from `FALLBACK_PORTS` (`compose-shared.ts`, re-exported by `compose.ts`) and otherwise retries every `BIND_RETRY_MS` (5 s, `http/listener.ts`).
 - A closed `Listener` no longer tries ports. `RunningHub.port` is `null` while no port is bound (also after `close()`); `open_debug` opens only with a port.
 - The health value `ingress` (port failure, missing token) is set only by the `Listener`, never by the plugin's composition, or a later bind would clear the token warning.
 - `hub.mjs` tries only the first port and exits with 2 if it is taken.
 
 ## Background jobs
 
-- They live in `%APPDATA%\vibetribe\background.json` (ids and kinds only; entries not yet restored keep their original `savedAt` and expire after 6 h). Tests and headless mode never write the file; only `windowsHubConfig` wires it.
+- They live in `%APPDATA%\vibetribe\background.json` (ids and kinds only; entries not yet restored keep their original `savedAt` and expire after 6 h). Tests and headless mode never write the file; only `sharedHubConfig` wires it, so the Windows and the Mac hub config both keep it in their data folder (`%APPDATA%\vibetribe` or `~/Library/Application Support/vibetribe`).
 - `keepBackgrounds`: after a failure at most one new attempt per `BACKGROUND_RETRY_MS` (30 s); `canSave` blocks writing. `startHub` allows it only while the listener runs and isn't stopped.
 
 ## Claude Desktop state

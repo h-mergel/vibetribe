@@ -33,6 +33,7 @@ export function view(over: Partial<SessionView> = {}): SessionView {
     id: "wsl:Ubuntu/s1",
     key: KEY,
     hostKind: "wsl",
+    agent: "claude",
     badge: "WSL",
     title: "atlas",
     cwd: "/home/h2k/dev/projects/atlas",

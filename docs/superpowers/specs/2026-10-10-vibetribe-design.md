@@ -1,6 +1,6 @@
 # VibeTribe – Design-Spezifikation (v1)
 
-- **Stand:** 2026-10-18, Revision 12 (Plan 14: Marketplace-Veröffentlichung; Einrichtung der Hooks aus dem Property Inspector, Kopie von Stream Decks Node als Hook-Laufzeit, WSL per Klick, Standard-Distribution statt `Ubuntu`, Paket über `pnpm plugin:pack`; §2.1, §2.2, §3.1, §4.1, §6.2, §8.1, §8.2, §8.4, §10, §12, §13); Revision 11 (Plan 13: Drift-Prüfungen `pnpm drift`, stündliche Selbstprüfung der Zentrale, Live-Test `pnpm e2e:live` auf Haiku als einzige Ausnahme von „kein Modellaufruf“, §10, §11.3); Revision 10 (Plan 12: gesehen, wenn die Session in Claude Desktop geöffnet wird, eigene Inbox-Sprünge zählen nicht, §4.4, §4.8, §6.2, §9, §10); Revision 9 (Plan 11: angepinnte Sessions aus Claude Desktop §4.7, Property Inspector der Slot-Aktion §6.2, Vorrang angepinnter Sessions in der Slot-Zuordnung §6.3, §10, Spalte „Pin“ §11.1); Revision 8 (gelesene REM-Eingabe ist ruhig, §4.3); Revision 7 (Plan 10: Port-Datei als zweiter Vertrag §3.1, Ziel des Reporters §8.1, Ersatzports, neuer Bind-Versuch und Port-Datei §8.2, §8.4, §10, §11.1, keine Handler-Prüfung §9); Revision 6 (Plan 8: `review_ready` als Done §4.3, REM nach einem Neustart §4.5, `background.json` mit 30-s-Abstand und nur mit Listener §4.6, „Open…“ 2,5 s und Handler-Ursache im Log §9); Revision 5 (Plan 7: Herkunft nach Host, Slots für Alarme, `+N`, Hintergrund-Jobs über Neustarts, Extra-Taste; §4.1, §4.5, §4.6, §6.2, §6.3, §9; Done counts as attention (user decision 2026-10-14): §5, §6.3, §12; Handoff v2, Done atmet nicht (R11), Rahmen-Einzug (R12): §5, §12); Revision 4 (Plan 6: Claude-Design-Handoff, §5, §6, §12); Revision 3 (Proben-Ergebnisse aus Plan 1, `docs/research/probes/`); Revision 2: Review durch Claude Fable
+- **Stand:** 2026-12-06, Revision 13 (macOS als zweite Plattform, [macOS-Design](2026-12-06-macos-design.md), ADR 0014: §1.1, §2.1, §4.1, §8.4, §9 verweisen darauf; Plan 5 ist ersetzt und wird nicht gebaut); Revision 12 (Plan 14: Marketplace-Veröffentlichung; Einrichtung der Hooks aus dem Property Inspector, Kopie von Stream Decks Node als Hook-Laufzeit, WSL per Klick, Standard-Distribution statt `Ubuntu`, Paket über `pnpm plugin:pack`; §2.1, §2.2, §3.1, §4.1, §6.2, §8.1, §8.2, §8.4, §10, §12, §13); Revision 11 (Plan 13: Drift-Prüfungen `pnpm drift`, stündliche Selbstprüfung der Zentrale, Live-Test `pnpm e2e:live` auf Haiku als einzige Ausnahme von „kein Modellaufruf“, §10, §11.3); Revision 10 (Plan 12: gesehen, wenn die Session in Claude Desktop geöffnet wird, eigene Inbox-Sprünge zählen nicht, §4.4, §4.8, §6.2, §9, §10); Revision 9 (Plan 11: angepinnte Sessions aus Claude Desktop §4.7, Property Inspector der Slot-Aktion §6.2, Vorrang angepinnter Sessions in der Slot-Zuordnung §6.3, §10, Spalte „Pin“ §11.1); Revision 8 (gelesene REM-Eingabe ist ruhig, §4.3); Revision 7 (Plan 10: Port-Datei als zweiter Vertrag §3.1, Ziel des Reporters §8.1, Ersatzports, neuer Bind-Versuch und Port-Datei §8.2, §8.4, §10, §11.1, keine Handler-Prüfung §9); Revision 6 (Plan 8: `review_ready` als Done §4.3, REM nach einem Neustart §4.5, `background.json` mit 30-s-Abstand und nur mit Listener §4.6, „Open…“ 2,5 s und Handler-Ursache im Log §9); Revision 5 (Plan 7: Herkunft nach Host, Slots für Alarme, `+N`, Hintergrund-Jobs über Neustarts, Extra-Taste; §4.1, §4.5, §4.6, §6.2, §6.3, §9; Done counts as attention (user decision 2026-10-14): §5, §6.3, §12; Handoff v2, Done atmet nicht (R11), Rahmen-Einzug (R12): §5, §12); Revision 4 (Plan 6: Claude-Design-Handoff, §5, §6, §12); Revision 3 (Proben-Ergebnisse aus Plan 1, `docs/research/probes/`); Revision 2: Review durch Claude Fable
 - **Status:** Entwurf zur Freigabe
 - **Repo:** `h-mergel/vibetribe` (öffentlich), lokal `~/dev/projects/vibetribe`
 - **Recherche:** [`docs/research/2026-10-10-technical.md`](../../research/2026-10-10-technical.md)
@@ -15,10 +15,10 @@ Zuerst ist es ein eigenes Tool für das Setup des Autors. Code und Doku sind abe
 
 | Bereich | Ausprägung |
 |---|---|
-| Deck | Stream Deck MK.2, 15 Tasten (5×3), 72×72 px; Stream-Deck-App 7.6 unter Windows 11 |
-| Claude-Sessions | nativ unter Windows; in WSL2 (Ubuntu, `networkingMode=mirrored`); im Code-Tab von Claude Desktop (läuft teils in WSL); auf einem MacBook, gesteuert per Remote Control über Claude Desktop oder claude.ai |
+| Deck | Stream Deck MK.2, 15 Tasten (5×3), 72×72 px; Stream-Deck-App 7.6 unter Windows 11; seit Revision 13 auch ein eigenes Deck am Mac (macOS 13 oder neuer, [macOS-Design](2026-12-06-macos-design.md)) |
+| Claude-Sessions | nativ unter Windows; in WSL2 (Ubuntu, `networkingMode=mirrored`); im Code-Tab von Claude Desktop (läuft teils in WSL); auf einem MacBook, gesteuert per Remote Control über Claude Desktop oder claude.ai; auf einem Mac mit eigenem Deck nativ (Abzeichen `MAC`, macOS-Design §6.2) |
 | Abrechnung | Max/Pro-Abo plus Extra Usage |
-| Netz Mac ↔ Windows | Tailscale (nicht umgesetzt, Plan 5); Remote-Sessions kommen heute über die Session-Liste des Kontos (ADR 0006) |
+| Netz Mac ↔ Windows | keins: Tailscale (Plan 5) ist ersetzt, ein Mac mit VibeTribe hat seine eigene Zentrale ([macOS-Design](2026-12-06-macos-design.md), ADR 0014); auf einem Windows-Deck erscheinen Mac-Sessions als `REM` über die Session-Liste des Kontos (ADR 0006) |
 
 Beobachtung auf dem Zielrechner: Fast alle Sessions laufen über Claude Desktop (`entrypoint=claude-desktop`; WSL: 610 von 611, Windows: 3 von 3). Das Design muss deshalb auch ohne Terminal-Statusline voll funktionieren.
 
@@ -38,9 +38,10 @@ Beobachtung auf dem Zielrechner: Fast alle Sessions laufen über Claude Desktop 
 - Anzeige laufender Hintergrund-Jobs (Shell, Agents, Monitore) auch bei fertigen Durchgängen
 - Sprung zur Session, plus „gesehen“-Quittung
 - 5h- und Wochenlimit mit Tempo-Markierung, Extra-Usage-Credits
-- Setup-Befehl für Hooks und Statusline auf Windows, in WSL und auf dem Mac (Mac nicht umgesetzt, Plan 5); unter Windows und in WSL auch per Klick im Property Inspector (§8.4)
+- Setup-Befehl für Hooks und Statusline auf Windows, in WSL und auf dem Mac; unter Windows, in WSL und auf dem Mac auch per Klick im Property Inspector (§8.4; Mac: [macOS-Design](2026-12-06-macos-design.md) §6.7)
 - Kostenloser Eintrag im Elgato Marketplace (Plan 14, ADR 0011)
-- Mac-Agent als launchd-Dienst (lokales Relais und Lebenszeichen) (nicht umgesetzt, Plan 5)
+- ~~Mac-Agent als launchd-Dienst (lokales Relais und Lebenszeichen)~~ entfällt: Plan 5 ist ersetzt durch [macOS-Design](2026-12-06-macos-design.md) (eigenes Plugin mit eigener Zentrale am Mac, ADR 0014)
+- macOS als zweite Plattform desselben Plugins: lokale Sessions, Sprung, Limits und Remote über den Schlüsselbund, Hook-Setup, Anmeldung in Terminal, GitLab-Token im Schlüsselbund ([macOS-Design](2026-12-06-macos-design.md))
 - Debug-Seite, Debug-JSON, Simulator, PNG-Galerie aller Kacheln
 
 Optional und standardmäßig ausgeschaltet: GitLab-Pipelines als weitere Quelle im Hub, mit eigener Live-Taste, eigenen Tasten und einem zweiten Profil. Sie berühren die Claude-Tasten nicht. Entwurf: [GitLab-Pipelines (Design)](2026-12-05-gitlab-pipelines-design.md), Entscheidung: ADR 0013.
@@ -66,7 +67,7 @@ pnpm-Workspace, TypeScript, Node 24:
 | `packages/core` | Zustandsmodell: Events → Sessions, Priorität, Episoden und „gesehen“, Eskalation, Lebenszeichen, Slot-Zuordnung, Limit-Modell, Animationsbudget. Reine Logik mit injizierbarer Uhr. | keine Laufzeit-Abhängigkeiten |
 | `packages/render` | `Kachelmodell → SVG` (144×144). Reine Funktionen, mit PNG-Export für Tests und Galerie (resvg). | `core` (Typen und reine Hilfsfunktionen wie `formatWait`, `breathLevel`) |
 | `packages/plugin` | Stream-Deck-Plugin (SDK v3, `@elgato/streamdeck` 3.x). Enthält die Zentrale: HTTP-Server, Leser für Session-Dateien, Abfrage des Usage-Endpunkts, Sprung-Logik, Debug-Seite. | `core`, `render` |
-| `packages/reporter` | Ein Node-Skript ohne Abhängigkeiten (als einzelne Datei gebündelt), Rollen: Hook-Befehl, Statusline-Weiche und der Befehl `setup`. Mac-Agent (`agent`) und `simulate` (nicht umgesetzt, Plan 5); der Simulator ist heute `pnpm hub:simulate`. | keine |
+| `packages/reporter` | Ein Node-Skript ohne Abhängigkeiten (als einzelne Datei gebündelt), Rollen: Hook-Befehl, Statusline-Weiche und der Befehl `setup`. Mac-Agent (`agent`, entfällt mit Plan 5) und `simulate` (nicht umgesetzt); der Simulator ist heute `pnpm hub:simulate`. | keine |
 
 Die Grenzen sind so gezogen, dass `core` später ohne Umbau in einen eigenständigen Dienst wandern kann (Ansatz C).
 
@@ -122,8 +123,10 @@ VibeTribe ist kein Bastelprojekt. Die Prinzipien werden pragmatisch angewendet, 
 |---|---|
 | `WIN` | Host ist Windows nativ (Session-Datei unter `%USERPROFILE%\.claude\sessions` bzw. Reporter mit `os = windows`), egal ob CLI oder Claude Desktop |
 | `WSL` | Host ist WSL, egal ob CLI oder Claude Desktop |
-| `REM` | Session auf einem anderen Rechner: aus der Remote-Liste des Kontos (§4.3); Hook-Events eines Reporters auf einem Mac zählen ebenfalls dazu |
+| `MAC` | Host ist dieser Mac (Reporter mit `os = mac`, Zentrale auf demselben Mac), egal ob CLI oder Claude Desktop |
+| `REM` | Session auf einem anderen Rechner: aus der Remote-Liste des Kontos (§4.3) |
 
+- `MAC` gibt es nur auf einem Mac mit eigener Zentrale; die Host-ID ist dort fest `mac` ([macOS-Design](2026-12-06-macos-design.md) §4, §5; ADR 0014).
 - Eine nur aus Hooks bekannte Session kennt ihren Host aus dem `os` des Reporters und zeigt sofort das passende Abzeichen.
 - Der Simulator (`pnpm hub:simulate`, Host `sim`) zeigt das Abzeichen des `os`, das seine Szenarien angeben.
 - `?` erscheint auf der Kachel nur noch, wenn ein Modell kein Abzeichen trägt (Renderer-Ersatz). `APP` gibt es nur noch in den festen Beispielmodellen des Handoffs.
@@ -201,7 +204,7 @@ Die Tabelle ist nach Priorität absteigend sortiert. Die höchste zutreffende ge
 - Kommt 90 s lang keine gültige Liste, gehen alle Remote-Sessions auf `no_signal`; nach 210 s werden sie entfernt.
 - Eine Antwort ohne `data`-Liste oder ohne erkennbares `connection_status` gilt als Fehler der Quelle („unexpected response“, REM-Zeile der Status-Taste `down`), nicht als leere Liste.
 
-**Entfernt (Mac)** (nicht umgesetzt, Plan 5)
+**Entfernt (Mac)** (entfällt, Plan 5 ist ersetzt)
 - Der Mac-Agent schickt bei jeder Änderung einer Session-Datei sofort ein Delta (`status`, `waitingFor`, `statusUpdatedAt`, `name`, `bridgeSessionId`). Zusätzlich schickt er alle 30 s ein vollständiges Lebenszeichen.
 - **Die Liste im Lebenszeichen ist maßgeblich:** Fehlt eine Mac-Session darin, wird sie entfernt.
 - Kommt 90 s lang kein Lebenszeichen, gehen alle Mac-Sessions auf `no_signal`. Nach weiteren 2 min werden sie entfernt.
@@ -413,7 +416,7 @@ sessions/*.json (Win + WSL) ── Lebenszeichen ──────────�
 /api/oauth/usage (≤ alle 5 min) ── Limits, Extra Usage ─────►└─────────────────────┘
 ```
 
-Der Zweig über den Mac-Agent und Tailscale ist nicht umgesetzt, Plan 5.
+Der Zweig über den Mac-Agent und Tailscale entfällt: Plan 5 ist ersetzt. Ein Mac mit eigenem Deck hat seine eigene Zentrale; dort melden die Hooks an `127.0.0.1` desselben Macs ([macOS-Design](2026-12-06-macos-design.md)).
 
 ### 8.1 Reporter (`vibetribe-report`)
 
@@ -426,14 +429,14 @@ Der Zweig über den Mac-Agent und Tailscale ist nicht umgesetzt, Plan 5.
 - **Ablauf:** liest den Payload von stdin, ergänzt ihn um eine Hülle (8.3), schickt ihn per HTTP-POST mit 300 ms Timeout.
   - Er gibt **nie** eine Entscheidung zurück: keine Ausgabe auf stdout, Exit-Code immer 0.
   - Ist die Zentrale nicht erreichbar, verwirft er das Event stillschweigend.
-- **Ziel:** unter Windows und in WSL `127.0.0.1` auf dem Port aus der Port-Datei der Zentrale (§8.2). Der Reporter liest sie neben seinem Token, in WSL über `/mnt/c/Users/<user>/.vibetribe/port`; fehlt sie oder ist sie ungültig, gilt 43710. Ein `hubUrl` in `~/.vibetribe/config.json` hat Vorrang; `http://127.0.0.1:43710`, das frühere Setups dort eintrugen, gilt nicht als Vorgabe (Plan 10). Auf dem Mac der lokale Agent (`127.0.0.1:43710` auf dem Mac). So zahlt kein Tool-Aufruf auf dem Mac eine Tailscale-Latenz oder den Timeout, wenn der PC schläft.
+- **Ziel:** unter Windows und in WSL `127.0.0.1` auf dem Port aus der Port-Datei der Zentrale (§8.2). Der Reporter liest sie neben seinem Token, in WSL über `/mnt/c/Users/<user>/.vibetribe/port`; fehlt sie oder ist sie ungültig, gilt 43710. Ein `hubUrl` in `~/.vibetribe/config.json` hat Vorrang; `http://127.0.0.1:43710`, das frühere Setups dort eintrugen, gilt nicht als Vorgabe (Plan 10). Auf dem Mac ebenso `127.0.0.1` mit dem Port aus `~/.vibetribe/port`: die Zentrale desselben Macs (macOS-Design; der frühere lokale Agent entfällt mit Plan 5).
 
 **Statusline-Rolle**
 - Liest das Statusline-JSON. Startet den POST an die Zentrale und den vorherigen Statusline-Befehl **gleichzeitig**. Claude bricht laufende Statusline-Skripte bei einem neuen Update ab, und die Anzeige des Nutzers darf nicht verloren gehen.
 - Gibt die Ausgabe des vorherigen Befehls unverändert weiter. War keine Statusline eingerichtet, gibt er nichts aus.
 - Der vorherige Befehl samt `padding` und `refreshInterval` wird in `~/.vibetribe/config.json` gespeichert (Rechte 0600 bzw. nur für den Nutzer lesbar). `setup --uninstall` schreibt ihn zurück.
 
-**Agent-Rolle (`vibetribe agent`, nur Mac, launchd)** (nicht umgesetzt, Plan 5)
+**Agent-Rolle (`vibetribe agent`, nur Mac, launchd)** (entfällt, Plan 5 ist ersetzt)
 - Nimmt lokal auf `127.0.0.1:43710` Hook- und Statusline-Events entgegen und leitet sie über eine ausgehende Verbindung an die Zentrale weiter: Tailscale, Token, Puffer bis 500 Events bzw. 10 min.
 - Liest `~/.claude/sessions/*.json`, prüft, ob die Sessions noch leben, und schickt Deltas sowie alle 30 s ein vollständiges Lebenszeichen (siehe 4.3).
 
@@ -453,7 +456,7 @@ Der Zweig über den Mac-Agent und Tailscale ist nicht umgesetzt, Plan 5.
   - `POST /v1/*` erfordert `Content-Type: application/json` und `Authorization: Bearer <token>`.
   - Den Token erzeugt das Plugin beim Start (oder `setup` unter Windows), falls er fehlt, und legt ihn in `%USERPROFILE%\.vibetribe\token` ab. Der Reporter in WSL liest ihn über `/mnt/c/Users/<user>/.vibetribe/token`.
   - `/debug*` ist nur bei einer Loopback-Gegenstelle erreichbar.
-- **Tailscale-Schnittstelle** (standardmäßig aus) (nicht umgesetzt, Plan 5):
+- **Tailscale-Schnittstelle** (standardmäßig aus) (entfällt, Plan 5 ist ersetzt):
   - Bindet zusätzlich auf die Tailscale-IP. Ist Tailscale beim Start noch nicht bereit, versucht sie es alle 30 s erneut. Der Grund steht im Debug-Log.
   - Nur `POST /v1/*` mit Token, kein `/debug`.
   - Braucht eine Windows-Firewall-Regel für das `node.exe` der Stream-Deck-App, beschränkt auf das Tailscale-Interface (siehe 8.4).
@@ -461,7 +464,7 @@ Der Zweig über den Mac-Agent und Tailscale ist nicht umgesetzt, Plan 5.
 - **Endpunkte:**
   - `POST /v1/event` – Hook-Events
   - `POST /v1/statusline` – Statusline-Snapshot
-  - `POST /v1/heartbeat` – Delta bzw. vollständiges Lebenszeichen des Mac-Agents (nicht umgesetzt, Plan 5)
+  - `POST /v1/heartbeat` – Delta bzw. vollständiges Lebenszeichen des Mac-Agents (entfällt, Plan 5 ist ersetzt)
   - `GET /debug` – Debug-Seite
   - `GET /debug/state.json` – Zustand aller Tasten
   - `GET /health`
@@ -474,7 +477,7 @@ Maßgeblich ist `packages/protocol/src/envelope.ts` (Typen) und `validate.ts` (P
 {
   "v": 1,
   "kind": "hook",
-  "source": { "host": "win|wsl:<Distro>|mac:<hostname>", "os": "windows|wsl|mac", "distro": "Ubuntu", "entrypoint": "claude-desktop" },
+  "source": { "host": "win|wsl:<Distro>|mac", "os": "windows|wsl|mac", "distro": "Ubuntu", "entrypoint": "claude-desktop" },
   "session": { "id": "<session_id>", "cwd": "/home/…/atlas", "pid": 773707, "hostSessionId": "local_…" },
   "event": {
     "name": "PermissionRequest",
@@ -496,6 +499,7 @@ Maßgeblich ist `packages/protocol/src/envelope.ts` (Typen) und `validate.ts` (P
   "fiveHour": { "usedPct": 42, "resetsAt": 1791600000000 }, "sevenDay": null }
 ```
 
+- `host` des Macs ist die Konstante `mac` (`hostId`): ein Reporter auf dem Mac meldet nur an die Zentrale desselben Macs, der Rechnername wird nicht gebraucht.
 - `backgroundTasks` ist nur bei `Stop` und `SubagentStop` gesetzt: eine Liste von `{ "id": "<task-id>", "type": "<Rohtyp von Claude Code>" }` ohne Beschreibung; die Zentrale ordnet den Typ einer Art zu (`shell`, `agent`, `monitor`, `other`).
 - `auto` ist nur bei `UserPromptSubmit` gesetzt (automatischer Durchgang, 4.5).
 - `notificationType`, `reason` und `errorType` (nur `StopFailure`) werden nur als Codes `^[a-z_]{1,32}$` übertragen, sonst `null`.
@@ -504,7 +508,7 @@ Maßgeblich ist `packages/protocol/src/envelope.ts` (Typen) und `validate.ts` (P
 
 ### 8.4 Setup (`vibetribe setup`)
 
-- Läuft auf jedem Host einzeln: Windows (PowerShell), in WSL und auf dem Mac (Mac nicht umgesetzt, Plan 5).
+- Läuft auf jedem Host einzeln: Windows (PowerShell), in WSL und auf dem Mac. Mac: per Klick im Property Inspector wie unter Windows, mit der Kopie `~/.vibetribe/node-<version>` (ohne `.exe`, Rechte `0o755`); Einzelheiten in [macOS-Design](2026-12-06-macos-design.md) §6.7.
 - **Aus dem Plugin (Plan 14, ADR 0011):** Der Property Inspector jeder Aktion zeigt den Zustand der Hooks unter Windows (`missing`, `outdated`, `installed`, gelesen mit `setupState`) und die Knöpfe „Set up hooks“ bzw. „Update hooks“ und „Remove hooks“. Nur dieser Klick ändert `settings.json`.
   - Windows: Das Plugin ruft `install`/`uninstall` des Reporters im eigenen Prozess. Den Reporter schreibt es aus seinem eigenen Code nach `%USERPROFILE%\.vibetribe\reporter.mjs` (es liest nie seinen Plugin-Ordner, DRM); die Hooks laufen mit der Kopie `%USERPROFILE%\.vibetribe\node-<version>.exe` von Stream Decks Node (Version aus `process.versions.node`), weil dessen Ordner die Version trägt und mit App-Updates wechselt. Eine vorhandene Kopie derselben Version wird nie ersetzt (Windows sperrt sie, solange ein Hook sie ausführt); andere Kopien löscht die Einrichtung nach dem Schreiben von `settings.json`, soweit sie nicht gesperrt sind; die Kopie, die die bisherigen Einstellungen nennen, bleibt (laufende Sessions nutzen sie noch), nach einem Update gibt es also bis zum nächsten Update bis zu zwei Kopien. „Remove hooks“ lässt Kopie und Reporter liegen.
   - `outdated`: Hooks und Statusline sind eingetragen, aber `reporter.mjs` ist nicht der Reporter dieses Plugins oder ein `node` der Hooks fehlt. Die Status-Taste zeigt „Setup“, solange der Zustand nicht `installed` ist (Quelle `setup` der Zentrale, veraltet nie).
@@ -519,15 +523,15 @@ Maßgeblich ist `packages/protocol/src/envelope.ts` (Typen) und `validate.ts` (P
 - **Windows zusätzlich:**
   - erzeugt den Token (`%USERPROFILE%\.vibetribe\token`)
   - prüft die Portbereiche (nicht umgesetzt; seit Plan 10 weicht die Zentrale selbst auf einen freien Port aus, §8.2)
-  - legt, falls Tailscale aktiviert ist (nicht umgesetzt, Plan 5), nach UAC-Rückfrage die Firewall-Regel an (alternativ gibt es den `netsh`-Befehl zum Kopieren aus)
+  - legt, falls Tailscale aktiviert ist (entfällt, Plan 5 ist ersetzt), nach UAC-Rückfrage die Firewall-Regel an (alternativ gibt es den `netsh`-Befehl zum Kopieren aus)
 - **WSL zusätzlich:** prüft, ob `/mnt/c/.../.vibetribe/token` lesbar ist.
-- **Mac zusätzlich** (nicht umgesetzt, Plan 5): `setup --hub <tailscale-url> --token <token>` (der Token wird von Windows übernommen) schreibt `~/.vibetribe/config.json` und installiert den launchd-Dienst für `vibetribe agent`.
+- **Mac zusätzlich:** erzeugt den Token (`~/.vibetribe/token`) wie unter Windows; lehnt Pfade mit `"`, `$`, `` ` `` oder `\` vor dem ersten Schreiben ab ([macOS-Design](2026-12-06-macos-design.md) §6.7). Der frühere Plan (`setup --hub <tailscale-url> --token <token>`, launchd-Dienst für `vibetribe agent`) entfällt mit Plan 5.
 - `vibetribe setup --uninstall` entfernt nur die eigenen Einträge und stellt die vorherige Statusline wieder her.
 - Claude-Code-Plugins laden in WSL-Sessions von Claude Desktop nicht. Darum laufen die Hooks bewusst über `settings.json` und nicht als Claude-Code-Plugin.
 
 ## 9. Sprung zur Session
 
-Die erste Spalte nennt die Art der Session. Seit Plan 7 ist das nicht mehr das Abzeichen: Eine Desktop-Session zeigt `WIN` oder `WSL`.
+Die erste Spalte nennt die Art der Session. Seit Plan 7 ist das nicht mehr das Abzeichen: Eine Desktop-Session zeigt `WIN` oder `WSL` (auf dem Mac `MAC`). Der Mac öffnet Sprunglinks mit `/usr/bin/open -b com.anthropic.claudefordesktop <Link>` statt `rundll32`, und die Anmeldung startet dort `claude auth login` in Terminal; Einzelheiten in [macOS-Design](2026-12-06-macos-design.md) §6.4, §6.5.
 
 | Session | Mechanismus | Rückfall |
 |---|---|---|
@@ -552,14 +556,14 @@ Die erste Spalte nennt die Art der Session. Seit Plan 7 ist das nicht mehr das A
 | Situation | Verhalten |
 |---|---|
 | Plugin bzw. Zentrale aus | Reporter verwirft Events mit Exit 0; dank `async` läuft Claude unverändert |
-| Plugin-Neustart | Zustand aus Session-Dateien, dem Lebenszeichen des Mac-Agents (nicht umgesetzt, Plan 5) und `usage-cache.json` wiederhergestellt; `done_unseen` lokaler Sessions geht verloren; ungelesene REM-Durchgänge erscheinen einmal neu (4.5); angesehene REM-Fragen sind wieder `needs_input`, bis sie erneut angesehen werden (4.3) |
+| Plugin-Neustart | Zustand aus Session-Dateien, dem Lebenszeichen des Mac-Agents (entfällt, Plan 5 ist ersetzt) und `usage-cache.json` wiederhergestellt; `done_unseen` lokaler Sessions geht verloren; ungelesene REM-Durchgänge erscheinen einmal neu (4.5); angesehene REM-Fragen sind wieder `needs_input`, bis sie erneut angesehen werden (4.3) |
 | WSL-Distro gestoppt | WSL-Quelle „inaktiv“, keine Abfrage, kein Fehler |
 | Kein WSL oder keine Standard-Distribution (Plan 14) | keine WSL-Quelle (Status-Zeile WSL `off`), keine WSL-Knöpfe im Property Inspector; beim nächsten Öffnen der Seite wird erneut gesucht |
 | Hooks fehlen oder sind veraltet (§8.4) | Status-Taste „Setup“ (nach „Port in use“); der Property Inspector bietet die Einrichtung an |
 | WSL fährt während einer Abfrage herunter | Lesefehler auf `\\wsl.localhost` werden als „inaktiv“ gewertet, die Sessions dabei nicht entfernt; nach 3 Fehlversuchen in Folge wird die Quelle für 30 s pausiert |
-| Mac nicht erreichbar (nicht umgesetzt, Plan 5) | Mac-Sessions nach 90 s `no_signal`, nach weiteren 2 min entfernt; Status-Kachel: REM-Zeile `down` (`off`, wenn nicht konfiguriert) |
+| Mac nicht erreichbar (entfällt, Plan 5 ist ersetzt) | Mac-Sessions nach 90 s `no_signal`, nach weiteren 2 min entfernt; Status-Kachel: REM-Zeile `down` (`off`, wenn nicht konfiguriert) |
 | Remote-Liste nicht erreichbar (429, 5xx, Netz, Anmeldung, unerwartete Antwort) | Pause verdoppelt sich bis 5 min; REM-Sessions nach 90 s `no_signal`, nach 210 s entfernt; Status-Kachel: REM-Zeile `down` (`off`, wenn nicht konfiguriert) |
-| Mac-Agent ohne Verbindung zur Zentrale (nicht umgesetzt, Plan 5) | puffert Events (8.1), sendet nach Wiederverbindung zuerst ein vollständiges Lebenszeichen |
+| Mac-Agent ohne Verbindung zur Zentrale (entfällt, Plan 5 ist ersetzt) | puffert Events (8.1), sendet nach Wiederverbindung zuerst ein vollständiges Lebenszeichen |
 | Usage-Endpunkt 429 | Backoff bis 30 min, Anzeige `As of 14:32` |
 | Usage-Endpunkt 401 oder keine Anmeldedatei | Anzeige `Sign in`; Fehler der Quelle `usage` ist `login expired` bzw. `no credentials`; die Abfrage läuft alle 5 min weiter, der nächste gültige Wert nimmt die Anzeige zurück |
 | Port belegt (`EADDRINUSE`/`EACCES`) | nächster freier Ersatzport (§8.2), Logzeile `hub listening on 127.0.0.1:<Port> (<abgelehnte Ports mit Code>)`, Port-Datei. Ist keiner frei: Status-Kachel rot mit „Port in use“, eine Logzeile mit den geprüften Ports, alle 5 s ein neuer Versuch; `background.json` wird bis dahin nicht geschrieben (4.6) |
@@ -687,7 +691,7 @@ Diese Punkte werden als erste Aufgaben im Umsetzungsplan geprüft (Wegwerf-Tests
 | G | **WSL-Abfragen:** Latenz von `\\wsl.localhost\…\proc\<pid>\stat`; Verhalten bei `wsl --shutdown`; startet der Zugriff eine gestoppte Distro trotz Prüfung per `wsl.exe -l --running`? Dauer von `Get-CimInstance` für 10 PIDs | 4.3 |
 | H | **`setImage`-Durchsatz auf dem MK.2:** Ab welchem Tempo entstehen Verzögerungen oder Fehler in der Reihenfolge? | 5 |
 | I | **Darstellung auf dem Gerät:** resvg-PNG vs. echtes Deck bzw. Virtual Stream Deck (Schriften, Strichstärken, Verkleinerung auf 72 px) | 11, 12 |
-| J | **Tailscale:** (nicht umgesetzt, Plan 5) Bindung der Zentrale auf die Tailscale-IP, Firewall-Regel für das `node.exe` der Stream-Deck-App, Verbindung vom Mac-Agent | 8.2 |
+| J | **Tailscale:** (entfällt, Plan 5 ist ersetzt) Bindung der Zentrale auf die Tailscale-IP, Firewall-Regel für das `node.exe` der Stream-Deck-App, Verbindung vom Mac-Agent | 8.2 |
 | K | **Usage-Endpunkt:** Antwortform inklusive `extra_usage`, Verhalten mit den aufgeführten Headern, tatsächliche Rate-Limits | 7.1 |
 | L | **Loopback-Absicherung:** CSRF-Test aus dem Browser gegen die Zentrale (muss abgelehnt werden) | 8.2 |
 | M | **Hintergrund-Jobs:** Welche Arten enthält `Stop.background_tasks[]` (Shell, Agent, Monitor, Workflow) und mit welchen Feldern? Welche Events feuern, wenn ein Job endet, während die Session ruht? Kommt die Liste auch bei Sessions in Claude Desktop an? | 4.6 |
@@ -707,7 +711,7 @@ Diese Punkte werden als erste Aufgaben im Umsetzungsplan geprüft (Wegwerf-Tests
 | I | bestätigt: SVG-Data-URLs funktionieren, Spiegel und Gerät stimmen Bild für Bild überein (`h-i-l-plugin.md`) |
 | L | Gerät bestätigt: Nach Seitenwechsel kehren dieselben Sessions auf dieselben Tasten zurück (§6.3); Browser-CSRF-Test nicht wiederholt (`h-i-l-plugin.md`) |
 | Q3 | geändert: `streamdeck://plugins/restart/dev.h2k.vibetribe` lädt das Plugin ohne Entwicklermodus nicht neu; nach jedem Deploy App vollständig neu starten (`h-i-l-plugin.md`) |
-| J | offen: in Plan 5 (braucht den Mac) |
+| J | entfällt: Plan 5 ist durch das macOS-Design ersetzt, es gibt keine Verbindung Mac ↔ Windows |
 | J2 | geändert: Remote-Sessions sind ohne Mac-Agent über `GET /v1/code/sessions` (OAuth) sichtbar; umgesetzt in Plan 3d, Abfrage alle 20 s gemessen (`j2-remote-sessions-api.md`, `j2b-remote-sessions-rate.md`) |
 | K | geändert (§7.1): Antwortform und Mapping; Token-Erneuerung über das CLI nötig (`k-usage-endpoint.md`) |
 | M | geändert (§4.6): `shell`/`subagent`, Momentaufnahmen aus Stop und SubagentStop, Job-Ende = automatischer Durchgang |

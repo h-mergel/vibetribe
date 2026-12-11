@@ -154,3 +154,59 @@ describe("createLoggingOpener", () => {
     expect(lines).toEqual(["jump (headless, not opened): claude://x"]);
   });
 });
+
+describe("opencode sessions", () => {
+  const oc = (over: Parameters<typeof view>[0] = {}) =>
+    view({
+      agent: "opencode",
+      key: { host: "opencode:win", sessionId: "ses_d9e7Abc" },
+      hostKind: "windows",
+      entrypoint: null,
+      ...over,
+    });
+
+  it("open in opencode Desktop", () => {
+    expect(jumpUrlFor(oc())).toBe("opencode://session/ses_d9e7Abc");
+    expect(isJumpUrl("opencode://session/ses_d9e7Abc")).toBe(true);
+  });
+
+  it("have no target in WSL, which Desktop does not reach, or with another id", () => {
+    expect(jumpUrlFor(oc({ hostKind: "wsl" }))).toBeNull();
+    expect(jumpUrlFor(oc({ key: { host: "opencode:win", sessionId: "x/../y" } }))).toBeNull();
+  });
+
+  it.each([
+    "opencode://session/ses_a/b",
+    "opencode://new-session?directory=/x",
+    "opencode://session/msg_1",
+  ])("%s is refused", (url) => expect(isJumpUrl(url)).toBe(false));
+});
+
+describe("opencode sessions", () => {
+  const oc = (over: Parameters<typeof view>[0] = {}) =>
+    view({
+      agent: "opencode",
+      key: { host: "opencode:win", sessionId: "ses_d9e7Abc" },
+      hostKind: "windows",
+      entrypoint: null,
+      ...over,
+    });
+
+  it("open in opencode Desktop", () => {
+    expect(jumpUrlFor(oc())).toBe("opencode://session/ses_d9e7Abc");
+    expect(isJumpUrl("opencode://session/ses_d9e7Abc")).toBe(true);
+  });
+
+  it("have no target in WSL, which Desktop does not reach, or with another id", () => {
+    expect(jumpUrlFor(oc({ hostKind: "wsl" }))).toBeNull();
+    expect(jumpUrlFor(oc({ key: { host: "opencode:win", sessionId: "x/../y" } }))).toBeNull();
+  });
+
+  it.each([
+    "opencode://session/ses_a/b",
+    "opencode://new-session?directory=/x",
+    "opencode://session/msg_1",
+  ])("%s is refused", (url) => {
+    expect(isJumpUrl(url)).toBe(false);
+  });
+});

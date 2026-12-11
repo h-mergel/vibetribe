@@ -81,6 +81,30 @@ export function limit(m: LimitTile, strokeText = 0): string {
   return svgDoc(out);
 }
 
+/* ---------- origin badge ---------- */
+
+const CHIP_PAD = 3;
+
+/** Width of the origin badge, with the box of an opencode session. */
+export const originWidth = (m: SlotTile): number =>
+  textWidth(m.badge, S.meta, 700) + (m.agent === "opencode" ? 2 * CHIP_PAD : 0);
+
+/**
+ * Origin badge on the baseline `y`, its text ending at `right`: muted text for Claude, dark text
+ * on a box that reaches 3 px further for opencode.
+ */
+export function origin(m: SlotTile, right: number, y: number): string {
+  const label = (fill: string): string =>
+    text("vt-badge", right, y, m.badge, S.meta, 700, fill, "end");
+  if (m.agent !== "opencode") return label(C.muted);
+  const width = originWidth(m);
+  const fill = m.state === "no_signal" ? C.faint : C.muted;
+  return (
+    `<rect id="vt-chip" x="${n(right + CHIP_PAD - width)}" y="${y - 16}" width="${n(width)}" height="21" rx="4" fill="${fill}"/>` +
+    label(C.ground)
+  );
+}
+
 /* ---------- counts and pills ---------- */
 
 /** Count (+ "/total") shrinks 34 → 28 → 24 → 20 to fit between x0 and the right limit. */

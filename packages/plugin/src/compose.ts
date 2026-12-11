@@ -3,12 +3,13 @@ import {
   type HubConfig,
   ingressError,
   type JumpRecord,
+  type Platform,
   type PollNowResult,
   type RunningHub,
   startHub,
 } from "@vibetribe/hub";
-import { DEFAULT_VARIANT, VARIANTS, type Variant } from "@vibetribe/render";
-import { DEFAULT_MAX_FRAMES, Deck } from "./deck/deck";
+import type { Variant } from "@vibetribe/render";
+import { Deck } from "./deck/deck";
 import type { KeyPlacement } from "./deck/keys";
 import type { DeckCommand, PressKind } from "./deck/press";
 import { openGitlabPage } from "./gitlab/open";
@@ -51,6 +52,8 @@ export interface VibeTribeOptions {
   timeZone?: string;
   /** tile layout (VIBETRIBE_VARIANT); default comfortable */
   variant?: Variant;
+  /** the status key's rows follow the platform (spec §6.10); default windows */
+  platform?: Platform;
   /**
    * Opens `claude auth login` in a window of its own; false when it could not. Absent (headless,
    * no claude.exe): a sign-in press opens the instructions.
@@ -90,21 +93,6 @@ export const JUMP_LOG_SIZE = 10;
 /** Sessions whose last jump is remembered for an inbox landing; also caps the inbox jumps kept for the focus. */
 export const LAST_JUMP_CAP = 100;
 
-/** VIBETRIBE_MAX_FRAMES: images per second for the whole plugin (probe H), 1–100. */
-export function parseMaxFrames(raw: string | undefined): number {
-  const n = raw !== undefined && /^[0-9]+$/.test(raw) ? Number(raw) : Number.NaN;
-  return Number.isInteger(n) && n >= 1 && n <= 100 ? n : DEFAULT_MAX_FRAMES;
-}
-
-/**
- * VIBETRIBE_VARIANT: the tile layout, "compact" or "comfortable" (default). Read once at start like
- * VIBETRIBE_MAX_FRAMES; anything else falls back to comfortable.
- */
-export function parseVariant(raw: string | undefined): Variant {
-  const wanted = raw?.trim().toLowerCase();
-  return VARIANTS.find((v) => v === wanted) ?? DEFAULT_VARIANT;
-}
-
 /** The log line for one refresh_usage press: every press shows whether it polled, and why not. */
 export function pollNowLine(r: PollNowResult): string {
   if (r.started) return "refresh_usage: polling";
@@ -124,6 +112,7 @@ export async function startVibeTribe(o: VibeTribeOptions): Promise<RunningVibeTr
     timeZone: o.timeZone,
     log,
     ...(o.variant ? { variant: o.variant } : {}),
+    platform: o.platform,
   });
   const jumps: JumpRecord[] = [];
   /** last jump result per session id, so an inbox landing never counts a failed jump as seen */

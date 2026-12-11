@@ -223,3 +223,38 @@ describe("parseEnvelope", () => {
     });
   });
 });
+
+describe("opencode envelopes", () => {
+  const item = {
+    session: { id: "ses_1", cwd: "/w", title: null },
+    events: [{ type: "permission", id: "per_1" }],
+  };
+  const env = (over: object = {}) => ({
+    v: 1,
+    kind: "opencode",
+    source: { host: "win", os: "windows", distro: null, entrypoint: null },
+    instance: "p1",
+    replay: false,
+    items: [item],
+    ...over,
+  });
+
+  it("are accepted, also as a bare sign of life", () => {
+    expect(parseEnvelope(env()).ok).toBe(true);
+    expect(parseEnvelope(env({ replay: true, items: [] })).ok).toBe(true);
+  });
+
+  it.each([
+    [{ instance: "" }],
+    [{ replay: "yes" }],
+    [{ items: null }],
+    [{ items: [null] }],
+    [{ items: Array.from({ length: 51 }, () => item) }],
+    [{ items: [{ ...item, session: { id: "", cwd: "", title: null } }] }],
+    [{ items: [{ ...item, events: [{ type: "unknown", id: null }] }] }],
+    [{ items: [{ ...item, events: [{ type: "started", id: 7 }] }] }],
+    [{ source: null }],
+  ])("are refused with %j", (over) => {
+    expect(parseEnvelope(env(over)).ok).toBe(false);
+  });
+});

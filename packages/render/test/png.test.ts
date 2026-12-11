@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SlotTile } from "../src/model";
-import { boxOf, renderPixels, svgToPng } from "../src/png";
+import { boxOf, dejavuDir, renderPixels, svgToPng } from "../src/png";
 import { render } from "../src/render";
 import { svgDoc, text } from "../src/svg";
 
@@ -33,5 +33,26 @@ describe("svgToPng", () => {
     const tile: SlotTile = { kind: "slot", title: "Opti\x1bmierung", state: "idle", badge: "APP" };
     for (const variant of ["comfortable", "compact"] as const)
       expect(() => svgToPng(render(tile, { variant }))).not.toThrow();
+  });
+});
+
+describe("dejavuDir", () => {
+  const LINUX = "/usr/share/fonts/truetype/dejavu";
+  const both = (dir: string) => [`${dir}/DejaVuSans.ttf`, `${dir}/DejaVuSans-Bold.ttf`];
+  const has = (files: string[]) => (p: string) => files.includes(p);
+
+  it("prefers the Linux directory when it holds both files", () => {
+    const exists = has([...both(LINUX), ...both("/Users/me/Library/Fonts")]);
+    expect(dejavuDir("/Users/me", exists)).toBe(LINUX);
+  });
+
+  it("falls back to the user font folder on macOS", () => {
+    expect(dejavuDir("/Users/me", has(both("/Users/me/Library/Fonts")))).toBe(
+      "/Users/me/Library/Fonts",
+    );
+  });
+
+  it("skips a directory that holds only one of the two files", () => {
+    expect(dejavuDir("/Users/me", has([`${LINUX}/DejaVuSans.ttf`]))).toBeNull();
   });
 });

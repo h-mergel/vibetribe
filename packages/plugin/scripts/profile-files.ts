@@ -2,14 +2,15 @@
  * `pnpm profile:layout`: rearranges page 1 of the Stream Deck MK.2 profile (ProfilesV3) and moves
  * foreign keys with their images to page 2. Safety, in this order:
  *   1. everything is validated and the result previewed before anything is written;
- *   2. `--write` refuses while StreamDeck.exe runs, and when that cannot be checked unless
+ *   2. `--write` refuses while Stream Deck runs, and when that cannot be checked unless
  *      `--i-checked-streamdeck-is-closed` is given (the flag never overrides a running app);
  *   3. both manifests are backed up (`manifest.json.vibetribe-<time>.bak`), images are copied,
  *      page 2 is written before page 1 (a failure leaves a duplicate, never a loss), each via a
  *      temp file and rename;
  *   4. both files are read back and compared; on any error the backups are restored.
  *
- * Usage (from WSL; the folder is %APPDATA%\Elgato\StreamDeck\ProfilesV3):
+ * Usage (from WSL; the folder is %APPDATA%\Elgato\StreamDeck\ProfilesV3; on a Mac `show` without
+ * a folder reads ~/Library/Application Support/com.elgato.StreamDeck/ProfilesV3):
  *   pnpm profile:layout show /mnt/c/Users/<you>/AppData/Roaming/Elgato/StreamDeck/ProfilesV3
  *   pnpm profile:layout apply <ProfilesV3> <layout.json> [--write] [--i-checked-streamdeck-is-closed]
  */
@@ -29,8 +30,10 @@ import {
   rmSync,
   writeSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { type Platform, platformOf } from "@vibetribe/hub";
 import type { KeyRole } from "../src/deck/keys";
 import { KEY_ROLES } from "../src/deck/keys";
 import { ACTION_UUIDS } from "../src/ids";
@@ -168,12 +171,28 @@ export function backup(path: string, now: Date): string {
   }
 }
 
-/** true: StreamDeck.exe runs; false: it does not; null: cannot tell (no Windows interop). */
-export function streamDeckRunning(): boolean | null {
-  const r = spawnSync("tasklist.exe", ["/FI", "IMAGENAME eq StreamDeck.exe", "/NH"], {
-    encoding: "utf8",
-    timeout: 10_000,
-  });
+/** Stream Deck's ProfilesV3 on a Mac; null on Windows, where WSL needs the user's path. */
+export function profilesDirOf(platform: Platform, home: string): string | null {
+  return platform === "mac"
+    ? join(home, "Library", "Application Support", "com.elgato.StreamDeck", "ProfilesV3")
+    : null;
+}
+
+/**
+ * true: Stream Deck runs; false: it does not; null: cannot tell (no Windows interop, no pgrep).
+ * Windows asks tasklist.exe for StreamDeck.exe, the Mac `pgrep -x "Stream Deck"` (exit 1: none).
+ */
+export function streamDeckRunning(
+  platform: Platform,
+  spawn: typeof spawnSync = spawnSync,
+): boolean | null {
+  const options = { encoding: "utf8", timeout: 10_000 } as const;
+  if (platform === "mac") {
+    const r = spawn("/usr/bin/pgrep", ["-x", "Stream Deck"], options);
+    if (r.error) return null;
+    return r.status === 0 ? true : r.status === 1 ? false : null;
+  }
+  const r = spawn("tasklist.exe", ["/FI", "IMAGENAME eq StreamDeck.exe", "/NH"], options);
   if (r.error || r.status !== 0) return null;
   return parseTasklist(r.stdout);
 }
@@ -194,6 +213,8 @@ export interface Deps {
   streamDeckRunning: () => boolean | null;
   now: () => Date;
   print: (line: string) => void;
+  /** ProfilesV3 for `show` without a folder; none on Windows */
+  defaultRoot?: string | null;
   /** the atomic write of manifests and of their restore; a seam for tests (failures) */
   write?: (path: string, content: string | Buffer) => void;
 }
@@ -344,11 +365,12 @@ function apply(argv: string[], deps: Deps): void {
 export function run(argv: string[], deps: Deps): number {
   try {
     const [cmd, ...rest] = argv;
-    if (cmd === "show" && rest[0]) show(rest[0], deps.print);
+    const showRoot = rest[0] ?? deps.defaultRoot;
+    if (cmd === "show" && showRoot) show(showRoot, deps.print);
     else if (cmd === "apply") apply(rest, deps);
     else
       throw new Error(
-        "usage: profile:layout show <ProfilesV3> | apply <ProfilesV3> <layout.json> [--write]",
+        "usage: profile:layout show [<ProfilesV3>] | apply <ProfilesV3> <layout.json> [--write]",
       );
     return 0;
   } catch (err) {
@@ -362,8 +384,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   process.stdout.on("error", (err: NodeJS.ErrnoException) => {
     if (err.code === "EPIPE") process.exit(0);
   });
+  const { platform } = platformOf(process.platform, process.env);
   process.exitCode = run(process.argv.slice(2), {
-    streamDeckRunning,
+    streamDeckRunning: () => streamDeckRunning(platform),
+    defaultRoot: profilesDirOf(platform, homedir()),
     now: () => new Date(),
     print: (line) => process.stdout.write(`${line}\n`),
   });

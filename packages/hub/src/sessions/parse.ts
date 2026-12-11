@@ -3,7 +3,7 @@ import { isObj } from "@vibetribe/protocol";
 
 export interface SessionFile {
   info: SessionFileInfo;
-  /** Linux: clock ticks since boot; Windows: FILETIME — compared against the live process */
+  /** Linux: clock ticks since boot; Windows: FILETIME; macOS: ps lstart text — compared against the live process */
   procStart: string | null;
 }
 
@@ -17,13 +17,16 @@ const str = (v: unknown): string | null => (typeof v === "string" && v.length > 
 const isPid = (v: unknown): v is number =>
   typeof v === "number" && Number.isSafeInteger(v) && v >= 1 && v <= MAX_PID;
 
+/** `ps -o lstart` under LC_ALL=C: "Sun Dec  6 18:48:07 2026" (day padded to two characters). */
+const MAC_LSTART = /^[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/;
+
 /** procStart is a decimal string of clock ticks or FILETIME; larger numbers lose precision as JSON numbers. */
 function procStartOf(v: unknown): string | null {
   let s: string;
   if (typeof v === "string") s = v;
   else if (typeof v === "number" && Number.isSafeInteger(v)) s = String(v);
   else return null;
-  return /^\d+$/.test(s) ? s : null;
+  return /^\d+$/.test(s) || MAC_LSTART.test(s) ? s : null;
 }
 
 /** Untrusted file content → typed value, or null (half-written, foreign, broken). */

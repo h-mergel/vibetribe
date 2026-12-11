@@ -41,7 +41,7 @@ const TITLES = [
   "x".repeat(60),
   "🚀🚀🚀",
 ];
-const BADGES: SlotTile["badge"][] = ["APP", "WIN", "WSL", "REM", "?"];
+const BADGES: SlotTile["badge"][] = ["APP", "WIN", "WSL", "MAC", "REM", "?"];
 const SLOT_EXTRAS: Partial<SlotTile>[] = [
   {},
   { bgCount: 12 },
@@ -108,6 +108,12 @@ function cases(): [string, Tile][] {
       rows: rows(["WIN", "WSL", "REM", "LIM", "X", "Y"], "missing"),
     },
   ]);
+  for (const expanded of [false, true])
+    for (const alert of [null, "Port in use"])
+      out.push([
+        `status 3 rows expanded${expanded} ${alert ?? ""}`,
+        { kind: "status", expanded, alert, rows: rows(["MAC", "REM", "LIM"], "missing") },
+      ]);
   out.push([
     "status expanded",
     {

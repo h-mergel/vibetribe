@@ -80,10 +80,55 @@ export interface StatuslineEnvelope {
   sevenDay: WindowReading | null;
 }
 
-export type Envelope = HookEnvelope | StatuslineEnvelope;
+/**
+ * What an opencode session did. `id` is the request of `permission`, `input` and `answered`, the
+ * tool's name of `tool` and the error code of `failed`; null otherwise.
+ */
+export const OPENCODE_EVENTS = [
+  "started",
+  "tool",
+  "permission",
+  "input",
+  "answered",
+  "throttled",
+  "resumed",
+  "done",
+  "failed",
+  "interrupted",
+  "titled",
+  "ended",
+] as const;
 
-export function hostId(os: OsKind, distro: string | null, hostname: string): string {
+export interface OpencodeEvent {
+  type: (typeof OPENCODE_EVENTS)[number];
+  id: string | null;
+}
+
+export interface OpencodeItem {
+  session: { id: string; cwd: string; title: string | null };
+  events: OpencodeEvent[];
+}
+
+/** What VibeTribe's plugin inside an opencode process reports. */
+export interface OpencodeEnvelope {
+  v: typeof PROTOCOL_VERSION;
+  kind: "opencode";
+  source: SourceInfo;
+  /** names the opencode process; every envelope is a sign of its life */
+  instance: string;
+  /** true: the regular sign of life, listing what is open for a hub that missed it */
+  replay: boolean;
+  items: OpencodeItem[];
+}
+
+export type Envelope = HookEnvelope | StatuslineEnvelope | OpencodeEnvelope;
+
+/**
+ * The host id the reporter sends and the hub's session sources use. A Mac reporter only reports
+ * to the hub on the same Mac, so its id is the constant `mac` (the hostname is not needed).
+ */
+export function hostId(os: OsKind, distro: string | null, _hostname: string): string {
   if (os === "windows") return "win";
   if (os === "wsl") return `wsl:${distro ?? "unknown"}`;
-  return `mac:${hostname.toLowerCase()}`;
+  return "mac";
 }

@@ -1,12 +1,12 @@
 import { SETUP_SOURCE } from "@vibetribe/hub";
 import { isObj } from "@vibetribe/protocol";
 import type { SetupState } from "@vibetribe/reporter/setup";
-import type { SetupResult, WindowsSetup } from "./windows";
+import type { HostSetup, SetupResult } from "./host";
 import type { WslMode } from "./wsl";
 
 /** What the property inspector shows (ui/vibetribe.html reads exactly these fields); sent as JSON. */
 export type SetupView = {
-  windows: SetupState;
+  host: SetupState;
   /** WSL's distribution; null hides the WSL part (no WSL, or not found yet) */
   wsl: string | null;
   /** the hooks there; null: not known, for example while the distribution is stopped */
@@ -37,7 +37,7 @@ function setupError(state: SetupState): string | null {
 }
 
 export interface SetupControllerDeps {
-  windows: WindowsSetup;
+  host: HostSetup;
   /** WSL's distribution (`wslDistro`); null: none, or none yet */
   findDistro: () => Promise<string | null>;
   /** called once, when WSL's distribution is found: the hub starts reading it */
@@ -56,7 +56,7 @@ export interface SetupControllerDeps {
 }
 
 /**
- * Setup on the user's click only: reads the Windows state for the status key and the property
+ * Setup on the user's click only: reads the host state for the status key and the property
  * inspector, runs one step at a time and ignores clicks while a step runs. Looks for WSL in the
  * background on every refresh until it is found (wsl.exe can be slow right after login).
  */
@@ -74,10 +74,10 @@ export class SetupController {
     this.#d = deps;
   }
 
-  /** Re-reads the Windows state, marks the hub and shows the result. Never throws. */
+  /** Re-reads the host state, marks the hub and shows the result. Never throws. */
   refresh(): void {
     try {
-      this.#state = this.#d.windows.state();
+      this.#state = this.#d.host.state();
     } catch (err) {
       this.#d.log(`setup state not read: ${String(err)}`);
       this.#state = "missing";
@@ -100,7 +100,7 @@ export class SetupController {
     }
     this.#busy = true;
     this.#publish();
-    // the Windows steps run synchronously: let the inspector show "Working…" first
+    // the host steps run synchronously: let the inspector show "Working…" first
     await new Promise((resolve) => setImmediate(resolve));
     try {
       this.#message = await this.#run(request);
@@ -147,9 +147,9 @@ export class SetupController {
   async #run(request: Exclude<SetupRequest, "refresh">): Promise<SetupResult> {
     switch (request) {
       case "install":
-        return this.#d.windows.install();
+        return this.#d.host.install();
       case "remove":
-        return this.#d.windows.uninstall();
+        return this.#d.host.uninstall();
       case "install-wsl":
       case "remove-wsl": {
         if (this.#distro === null) return { ok: false, text: "WSL was not found." };
@@ -162,7 +162,7 @@ export class SetupController {
 
   #publish(): void {
     this.#d.publish({
-      windows: this.#state,
+      host: this.#state,
       wsl: this.#distro,
       wslState: this.#wslState,
       busy: this.#busy,

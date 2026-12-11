@@ -11,7 +11,7 @@ import {
   type RunningHub,
 } from "@vibetribe/hub";
 import type { GitlabSettings } from "./settings";
-import type { GitlabTokenStore } from "./token-store";
+import type { GitlabTokens } from "./tokens";
 
 /** What the property inspector asks for (inside `{gitlab: …}`, see `routeInspectorMessage`). */
 export type GitlabRequest =
@@ -45,7 +45,7 @@ export interface GitlabHub {
 
 export interface GitlabControllerDeps {
   hub: GitlabHub;
-  tokens: GitlabTokenStore;
+  tokens: GitlabTokens;
   /** where the poller keeps its units (`pipelines.json`) */
   storage: GitlabRuntimeConfig["storage"];
   /** to the open property inspector; must not throw */
@@ -365,7 +365,7 @@ export class GitlabController {
         return {
           id,
           name: known?.name ?? seen?.name ?? String(id),
-          defaultBranch: known?.defaultBranch ?? "",
+          defaultBranch: known?.defaultBranch ?? seen?.defaultBranch ?? "",
           error: seen?.error ?? null,
         };
       }),

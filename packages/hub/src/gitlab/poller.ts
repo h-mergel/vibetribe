@@ -30,7 +30,8 @@ export interface GitlabView {
   user: string | null;
   tokenExpiresAt: number | null;
   units: UnitView[];
-  projects: { id: number; name: string; error: string | null }[];
+  /**  once GitLab has named the project */
+  projects: { id: number; name: string; defaultBranch?: string; error: string | null }[];
 }
 
 /** Narrow port of the hub; the runtime adapts `Hub` to it. */
@@ -544,7 +545,12 @@ export class GitlabPoller {
       units: store ? store.views(now) : [],
       projects: this.#slots.map((s) =>
         s.kind === "resolved"
-          ? { id: s.info.id, name: s.info.name, error: s.error }
+          ? {
+              id: s.info.id,
+              name: s.info.name,
+              defaultBranch: s.info.defaultBranch,
+              error: s.error,
+            }
           : {
               id: typeof s.cfg === "number" ? s.cfg : 0,
               name: String(s.cfg),

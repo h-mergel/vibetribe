@@ -1,11 +1,13 @@
 /**
- * Where a session runs, seen from the hub: this PC (Windows, WSL) or another machine. `remote`
- * sessions (badge REM) are known only through a remote signal (the account's session list, a
- * future Mac agent); when that signal stops they go no_signal and are dropped (spec §4.2, §4.3).
+ * Where a session runs, seen from the hub: this machine (Windows, WSL, or this Mac) or another
+ * machine. `remote` sessions (badge REM) are known only through a remote signal (the account's
+ * session list); when that signal stops they go no_signal and are dropped (spec §4.2, §4.3).
  */
-export type HostKind = "windows" | "wsl" | "remote";
+export type HostKind = "windows" | "wsl" | "mac" | "remote";
 /** Origin badge: where a session runs (spec §4.1), not how it was started. */
-export type Badge = "WIN" | "WSL" | "REM";
+export type Badge = "WIN" | "WSL" | "MAC" | "REM";
+/** The coding agent a session belongs to. */
+export type Agent = "claude" | "opencode";
 export type SessionState =
   | "needs_permission"
   | "needs_input"
@@ -62,6 +64,10 @@ interface EventBase {
   hostKind: HostKind;
   /** receivedAt of the hub, in ms */
   at: number;
+  /** absent = claude */
+  agent?: Agent;
+  /** opencode: the process that reports the session (`SessionStore.alive`) */
+  instance?: string;
   /** cwd reported by the hook; lets a session first seen after SessionStart keep its folder name */
   cwd?: string;
 }
@@ -99,6 +105,10 @@ export type CoreEvent =
   | (EventBase & { type: "quota_resumed" })
   | (EventBase & { type: "subagent_start"; agentId: string })
   | (EventBase & { type: "subagent_stop"; agentId: string })
+  /** the user stopped the turn; ignored for a session not known yet */
+  | (EventBase & { type: "interrupted" })
+  /** ignored for a session not known yet */
+  | (EventBase & { type: "renamed"; title: string })
   | (EventBase & { type: "compact" })
   | (EventBase & { type: "session_end"; reason: string | null })
   | (EventBase & { type: "seen" });
@@ -121,6 +131,7 @@ export interface SessionView {
   id: string;
   key: SessionKey;
   hostKind: HostKind;
+  agent: Agent;
   badge: Badge;
   title: string;
   cwd: string;
@@ -142,7 +153,8 @@ export type RemovalReason =
   | "resume"
   | "gone"
   | "no_signal_timeout"
-  | "hook_only_ttl";
+  | "hook_only_ttl"
+  | "agent_gone";
 
 export interface Removal {
   id: string;

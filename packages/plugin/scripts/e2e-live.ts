@@ -185,6 +185,8 @@ function hostsOf(win: string): (Host | CheckResult)[] {
 }
 
 async function main(argv: readonly string[]): Promise<CheckResult[]> {
+  if (process.platform === "darwin")
+    throw new Error("it drives Windows and WSL hosts from WSL; there is no Mac variant");
   if (process.env.CI) throw new Error("it spends tokens and never runs in CI");
   if (!argv.includes("--spend-tokens"))
     throw new Error("it spends tokens: run `pnpm e2e:live --spend-tokens` to start it");

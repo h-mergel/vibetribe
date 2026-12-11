@@ -6,7 +6,7 @@ paths:
 # Core domain
 
 - A session's end doesn't stop late events: don't bypass the store's tombstones (60 s).
-- `HostKind` is `windows | wsl | remote`; `mac` exists only as `OsKind` in the protocol (`hostKindOf`).
+- `HostKind` is `windows | wsl | mac | remote`; `mac` is this Mac (badge `MAC`, host id `mac`), `remote` another machine (`hostKindOf` keeps the reporter's `os`).
 - The badge follows `hostKind` only (`badgeOf`). `entrypoint` and `hostSessionId` only choose the jump link (`jumpUrlFor`). `APP` and `?` exist only in the fixed handoff samples (`OriginBadge` in `render`).
 - "Needs attention" is exactly `needsAttention`: `needs_permission`, `needs_input`, `error` or `done_unseen`, each unseen.
   - The same rule drives eviction (`SlotTable.promote`, hold time `ATTENTION_HOLD_MS`, 30 s) and the inbox `+N`. Never change them separately.

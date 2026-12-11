@@ -1,6 +1,7 @@
 import {
   animatedIds,
   BREATH_FPS,
+  FRAME_PRIORITY,
   FrameScheduler,
   InboxCycler,
   type Removal,
@@ -8,7 +9,7 @@ import {
   SlotTable,
   waitingInOrder,
 } from "@vibetribe/core";
-import type { DeckMirror, HubState } from "@vibetribe/hub";
+import type { DeckMirror, HubState, Platform } from "@vibetribe/hub";
 import { DEFAULT_VARIANT, type KeyFlash, render, type Variant } from "@vibetribe/render";
 import { BUNDLED_PROFILE } from "../ids";
 import { svgDataUrl } from "../image";
@@ -41,6 +42,7 @@ export interface DeckOptions {
   /** One line per key whose tile could not be rendered (once until it renders again). */
   log?: (line: string) => void;
   variant?: Variant;
+  platform?: Platform;
 }
 
 /** Spec §6.3: a slot stays reserved 10 s after /clear or /resume. */
@@ -58,7 +60,7 @@ export class Deck {
   readonly #pipelines = new PipelineSlots();
   readonly #cycler = new InboxCycler();
   readonly #scheduler: FrameScheduler;
-  readonly #timeZone: string | undefined;
+  readonly #tileOptions: { timeZone?: string; platform?: Platform };
   /** what each key shows: last accepted image and session, refusal backoff */
   readonly #shown = new ShownFrames();
   readonly #signature = new Map<string, string>();
@@ -74,17 +76,16 @@ export class Deck {
   #state: HubState | null = null;
 
   constructor(o: DeckOptions) {
-    this.#timeZone = o.timeZone;
+    this.#tileOptions = { timeZone: o.timeZone, platform: o.platform };
     this.#log = o.log ?? (() => {});
     this.#variant = o.variant ?? DEFAULT_VARIANT;
-    const max = o.maxFramesPerSecond ?? DEFAULT_MAX_FRAMES;
-    this.#max = max;
-    this.#motion = new Motion(max);
+    this.#max = o.maxFramesPerSecond ?? DEFAULT_MAX_FRAMES;
+    this.#motion = new Motion(this.#max);
     this.#scheduler = new FrameScheduler((id, image) => {
       // only accepted images count for the mirror and the budget figures
       if (o.send(id, image)) this.#shown.accepted(id, image, this.#flushAt);
       else this.#shown.refused(id, this.#flushAt);
-    }, max);
+    }, this.#max);
   }
 
   get pendingCount(): number {
@@ -324,7 +325,7 @@ export class Deck {
       animated,
       slotIds,
       inbox,
-      timeZone: this.#timeZone,
+      ...this.#tileOptions,
       ...this.#feedback.active(now, sessionOn),
       tick: motion.tick,
       clockStepS: motion.clockStepS,
@@ -348,7 +349,13 @@ export class Deck {
         if (slotIndex >= 0) this.#shown.queue(key.id, slotIds[slotIndex] ?? null, image);
         else if (key.role === "pipeline")
           this.#shown.queue(key.id, shownUnit(pipelineUnitOf(key.id), state, now), image);
-        const priority = framePriority(tile, changed, breathes, isPipelineRole(key.role));
+        // a pipeline key's new content (its first image, GitLab coming on, a new unit) skips the
+        // pipeline cap: while Claude's keys breathe the key would otherwise stay blank or stale.
+        // It still goes after Claude's state and breath frames; only pipeline breath steps are capped.
+        const priority =
+          changed && isPipelineRole(key.role)
+            ? FRAME_PRIORITY.clock
+            : framePriority(tile, changed, breathes, isPipelineRole(key.role));
         this.#scheduler.submit(key.id, image, priority);
       } catch (err) {
         if (!this.#failing.has(key.id)) {

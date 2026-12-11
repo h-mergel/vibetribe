@@ -8,6 +8,13 @@ import { type DeckMirror, readMirror, renderKeysHtml } from "./keys";
 
 export const MAX_BODY = 65_536;
 
+/** what each POST address accepts */
+const POST_KINDS: ReadonlyMap<string, Envelope["kind"]> = new Map([
+  ["/v1/event", "hook"],
+  ["/v1/statusline", "statusline"],
+  ["/v1/opencode", "opencode"],
+]);
+
 const BEARER = /^Bearer /i;
 /** Key images are inline data URLs, nothing else may load. */
 const DEBUG_CSP =
@@ -122,8 +129,8 @@ export function createIngress(o: IngressOptions): {
       }
       return reply(res, 404, "not found");
     }
-    if (req.method !== "POST" || (url !== "/v1/event" && url !== "/v1/statusline"))
-      return reply(res, 404, "not found");
+    const expectedKind = POST_KINDS.get(url);
+    if (req.method !== "POST" || expectedKind === undefined) return reply(res, 404, "not found");
     if (!(req.headers["content-type"] ?? "").startsWith("application/json"))
       return reply(res, 415, "json only");
     if (!tokenMatches(req.headers.authorization, o.token)) return reply(res, 401, "unauthorized");
@@ -137,7 +144,6 @@ export function createIngress(o: IngressOptions): {
       return reply(res, 400, "invalid json");
     }
     const parsed = parseEnvelope(raw);
-    const expectedKind = url === "/v1/statusline" ? "statusline" : "hook";
     if (!parsed.ok || parsed.value.kind !== expectedKind) {
       o.onInvalid();
       return reply(res, 400, parsed.ok ? "wrong kind for this endpoint" : parsed.error);

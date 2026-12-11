@@ -23,6 +23,7 @@ function setupEnv(over: Partial<SetupEnv> = {}): SetupEnv & { lines: string[] } 
     platform: "win32",
     nodePath: "C:\\Program Files\\nodejs\\node.exe",
     reporterSource: "// reporter bundle",
+    opencodeSource: "// opencode",
     wsl: false,
     windowsHome: null,
     now: new Date(Date.UTC(2026, 9, 10, 18, 30, 5)),
@@ -336,7 +337,7 @@ describe("install: platform and files", () => {
 
   it("refuses Linux without WSL", () => {
     const e = setupEnv({ platform: "linux", wsl: false, windowsHome: "/mnt/c/Users/x" });
-    expect(() => install(e)).toThrow(/supports Windows and WSL only/);
+    expect(() => install(e)).toThrow(/supports Windows, macOS and WSL only/);
     expect(existsSync(join(e.home, ".vibetribe"))).toBe(false);
   });
 
@@ -458,5 +459,113 @@ describe("uninstall: edge cases", () => {
     uninstall(e);
     uninstall({ ...e, now: new Date(Date.UTC(2026, 9, 10, 19, 0, 0)) });
     expectUntouched(e.home, raw);
+  });
+});
+
+describe.skipIf(!posix)("install on macOS", () => {
+  const VERSION = "24.22.1";
+  /** a temp home (optionally under a parent whose name carries odd characters) and a fake node */
+  function macEnv(over: Partial<SetupEnv> = {}, homeParent?: string) {
+    const nodeDir = mkdtempSync(join(tmpdir(), "vt-node-"));
+    const nodePath = join(nodeDir, "node");
+    writeFileSync(nodePath, "#!fake node", { mode: 0o644 });
+    const home = homeParent ? join(homeParent, "home") : mkdtempSync(join(tmpdir(), "vt-mac-"));
+    mkdirSync(home, { recursive: true });
+    return setupEnv({
+      home,
+      platform: "darwin",
+      nodePath,
+      copyNode: { version: VERSION },
+      ...over,
+    });
+  }
+  const modeOf = (p: string) => statSync(p).mode & 0o777;
+
+  it("copies Stream Deck's Node to ~/.vibetribe/node-<version> with mode 0755 and points the hooks at it", () => {
+    const e = macEnv();
+    install(e);
+    const node = join(e.home, ".vibetribe", `node-${VERSION}`);
+    expect(readFileSync(node, "utf8")).toBe("#!fake node");
+    expect(modeOf(node)).toBe(0o755);
+    const s = readJson(settingsPath(e.home));
+    expect(s.hooks.Stop[0].hooks[0].command).toBe(node);
+    expect(s.hooks.Stop[0].hooks[0].args[0]).toBe(join(e.home, ".vibetribe", "reporter.mjs"));
+    expect(readFileSync(join(e.home, ".vibetribe", "token"), "utf8")).toBe("a".repeat(64));
+  });
+
+  it("makes an existing copy executable again", () => {
+    const e = macEnv();
+    const node = join(e.home, ".vibetribe", `node-${VERSION}`);
+    mkdirSync(join(e.home, ".vibetribe"));
+    writeFileSync(node, "old copy", { mode: 0o644 });
+    install(e);
+    expect(readFileSync(node, "utf8")).toBe("old copy");
+    expect(modeOf(node)).toBe(0o755);
+  });
+
+  it("quotes a home with a space in the statusline command", () => {
+    const parent = mkdtempSync(join(tmpdir(), "vt-x y-"));
+    const e = macEnv({}, parent);
+    install(e);
+    const dir = join(e.home, ".vibetribe");
+    expect(readJson(settingsPath(e.home)).statusLine.command).toBe(
+      `"${join(dir, `node-${VERSION}`)}" "${join(dir, "reporter.mjs")}" statusline`,
+    );
+  });
+
+  it("removes old copies except the one the previous settings name, and leaves .exe files alone", () => {
+    const e = macEnv({ copyNode: { version: "24.0.0" } });
+    install(e);
+    const dir = join(e.home, ".vibetribe");
+    writeFileSync(join(dir, "node-22.1.0"), "stale");
+    writeFileSync(join(dir, "node-24.0.0.exe"), "windows copy");
+    install({ ...e, copyNode: { version: VERSION } });
+    expect(
+      readdirSync(dir)
+        .filter((f) => f.startsWith("node-"))
+        .sort(),
+    ).toEqual(["node-24.0.0", "node-24.0.0.exe", `node-${VERSION}`]);
+    install({ ...e, copyNode: { version: VERSION } });
+    expect(
+      readdirSync(dir)
+        .filter((f) => f.startsWith("node-"))
+        .sort(),
+    ).toEqual(["node-24.0.0.exe", `node-${VERSION}`]);
+  });
+
+  it.each(["$", '"', "`"])("refuses a home whose path contains %s, writing nothing", (ch) => {
+    const parent = mkdtempSync(join(tmpdir(), `vt-${ch}x-`));
+    const e = macEnv({}, parent);
+    const raw = JSON.stringify({ model: "opus" });
+    writeSettings(e.home, raw);
+    expect(() => install(e)).toThrow(SetupError);
+    expect(() => install(e)).toThrow(
+      /: characters that cannot be written into a hook command; nothing was changed\.$/,
+    );
+    expectUntouched(e.home, raw);
+  });
+
+  it("refuses a home whose path contains a backslash, writing nothing", () => {
+    const parent = mkdtempSync(join(tmpdir(), "vt\\x-"));
+    const e = macEnv({}, parent);
+    expect(() => install(e)).toThrow(SetupError);
+    expect(existsSync(join(e.home, ".vibetribe"))).toBe(false);
+    expect(existsSync(join(e.home, ".claude"))).toBe(false);
+  });
+
+  it("refuses a CLI install whose own node path contains a quote, writing nothing", () => {
+    const e = macEnv({ copyNode: undefined, nodePath: '/opt/no"de/bin/node' });
+    expect(() => install(e)).toThrow(SetupError);
+    expect(() => install(e)).toThrow('/opt/no"de/bin/node: characters that cannot be written');
+    expect(existsSync(join(e.home, ".vibetribe"))).toBe(false);
+    expect(existsSync(join(e.home, ".claude"))).toBe(false);
+  });
+
+  it("runs a CLI install with the user's own node path", () => {
+    const e = macEnv({ copyNode: undefined, nodePath: "/opt/homebrew/bin/node" });
+    install(e);
+    const s = readJson(settingsPath(e.home));
+    expect(s.hooks.Stop[0].hooks[0].command).toBe("/opt/homebrew/bin/node");
+    expect(readdirSync(join(e.home, ".vibetribe")).some((f) => f.startsWith("node-"))).toBe(false);
   });
 });

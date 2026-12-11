@@ -168,7 +168,7 @@ describe("gitlabSettingsOf", () => {
     );
     await vi.waitFor(() => expect(applied).toHaveLength(1));
     listeners[0]?.({ settings: {} });
-    expect(applied).toEqual([on({ projects: [1] }), gitlabSettingsOf({})]);
+    await vi.waitFor(() => expect(applied).toEqual([on({ projects: [1] }), gitlabSettingsOf({})]));
   });
 });
 
@@ -401,6 +401,24 @@ describe("GitlabController", () => {
     expect(h.views.length).toBe(before + 1);
     expect(h.last()).toMatchObject({ user: "h2k", tokenExpiresAt: 5 });
     stop();
+  });
+
+  it("after a restart, names a project and its default branch as the poller saw them", async () => {
+    const h = harness();
+    await h.controller.apply(on({ projects: [42] }));
+    h.hub.ingestGitlab(
+      {
+        user: "h2k",
+        tokenExpiresAt: null,
+        units: [],
+        projects: [{ id: 42, name: "app", defaultBranch: "develop", error: null }],
+      },
+      1_000,
+    );
+    await h.controller.handle({ type: "refresh" });
+    expect(h.last().projects).toEqual([
+      { id: 42, name: "app", defaultBranch: "develop", error: null },
+    ]);
   });
 });
 

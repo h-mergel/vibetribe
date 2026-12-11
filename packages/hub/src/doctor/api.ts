@@ -19,13 +19,17 @@ import {
   wordOf,
 } from "./check";
 
-/** The credentials files carry a token the API checks can use (shape only; the token stays here). */
+/**
+ * The credentials texts carry a token the API checks can use (shape only; the token stays here).
+ * `files` counts the texts read; `source` names where they come from when there is none.
+ */
 export function checkCredentials(
   credentials: Credentials | null,
   files: number,
   now: number,
+  source = "credentials file",
 ): CheckResult {
-  if (files === 0) return skipped("credentials", "no credentials file");
+  if (files === 0) return skipped("credentials", `no ${source}`);
   if (credentials === null)
     return changed("credentials", "no claudeAiOauth with accessToken and expiresAt");
   const at = hoursBetween(credentials.expiresAt, now);

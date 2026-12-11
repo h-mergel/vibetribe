@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { KeyPlacement } from "../src/deck/keys";
-import { homeHealth, inboxView, type TileContext, tileFor } from "../src/deck/tiles";
+import { homeHealth } from "../src/deck/status";
+import { inboxView, type TileContext, tileFor } from "../src/deck/tiles";
 import { BUNDLED_PROFILE, BUNDLED_PROFILE_DEVICE_TYPE } from "../src/ids";
 import { deckHarness, hubState, session, T0, waiting } from "./helpers";
 

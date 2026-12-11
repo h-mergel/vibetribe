@@ -11,6 +11,7 @@ import {
 import { dirname, join } from "node:path";
 import { loadConfig, type ReporterConfig, vibetribeDir } from "../config";
 import { copyFileAtomic, writeJsonAtomic, writeJsonWithBackup, writeTextIfChanged } from "./fsops";
+import { installOpencode, uninstallOpencode } from "./opencode";
 import {
   applyHooks,
   applyStatusline,
@@ -30,13 +31,15 @@ export interface SetupEnv {
   wsl: boolean;
   nodePath: string;
   /**
-   * Windows: the hooks run a copy of `nodePath`, ~/.vibetribe/node-<version>.exe, instead of
-   * `nodePath` itself (Stream Deck's Node moves to a new folder with its updates). `version` is
-   * that Node's `process.versions.node`.
+   * Windows and macOS: the hooks run a copy of `nodePath`, ~/.vibetribe/node-<version>.exe
+   * (macOS: node-<version>, mode 0755), instead of `nodePath` itself (Stream Deck's Node moves to a
+   * new folder with its updates). `version` is that Node's `process.versions.node`.
    */
   copyNode?: { version: string };
   /** the reporter bundle's text, written to ~/.vibetribe/reporter.mjs */
   reporterSource: string;
+  /** the opencode plugin's text, installed where opencode is */
+  opencodeSource: string;
   /** WSL only: the Windows home as a Linux path, e.g. /mnt/c/Users/<name> */
   windowsHome: string | null;
   now: Date;
@@ -122,16 +125,23 @@ export function ensureToken(
   return token;
 }
 
-const NODE_COPY = /^node-.+\.exe$/;
+const WINDOWS_NODE_COPY = /^node-.+\.exe$/;
+const MAC_NODE_COPY = /^node-\d[^/]*$/;
+const isNodeCopy = (platform: string, name: string): boolean =>
+  platform === "darwin"
+    ? MAC_NODE_COPY.test(name) && !name.endsWith(".exe")
+    : WINDOWS_NODE_COPY.test(name);
+/** `"` and `\` break the quoting of the statusline command; `$` and `` ` `` expand inside it */
+const UNSAFE_IN_COMMAND = /["$`\\]/;
 
 /**
  * Removes the copies no settings entry points at. The previous one stays: Claude Code sessions
  * started before this setup keep running it. A copy a running hook still uses cannot be removed on
  * Windows either; it stays until a later setup.
  */
-function removeOtherNodes(dir: string, keep: string[]): void {
+function removeOtherNodes(platform: string, dir: string, keep: string[]): void {
   for (const name of readdirSync(dir)) {
-    if (!NODE_COPY.test(name) || keep.includes(name)) continue;
+    if (!isNodeCopy(platform, name) || keep.includes(name)) continue;
     try {
       rmSync(join(dir, name));
     } catch {
@@ -141,14 +151,15 @@ function removeOtherNodes(dir: string, keep: string[]): void {
 }
 
 /**
- * Input problems (platform, ~/.claude, settings.json content and shape, WSL token) are decided
- * before the first write. Later failures (disk, permissions) can still leave a partial
- * ~/.vibetribe, but never a partly written settings.json.
+ * Input problems (platform, ~/.claude, settings.json content and shape, WSL token, macOS paths
+ * that cannot be quoted in a hook command) are decided before the first write. Later failures
+ * (disk, permissions) can still leave a partial ~/.vibetribe, but never a partly written
+ * settings.json.
  */
 export function install(e: SetupEnv): void {
   if (e.platform === "linux" && !e.wsl)
     throw new SetupError(
-      "VibeTribe v1 supports Windows and WSL only (WSL_DISTRO_NAME is not set).",
+      "VibeTribe v1 supports Windows, macOS and WSL only (WSL_DISTRO_NAME is not set).",
     );
   const claudeDir = join(e.home, ".claude");
   if (existsSync(claudeDir) && !statSync(claudeDir).isDirectory())
@@ -158,13 +169,22 @@ export function install(e: SetupEnv): void {
   const dir = vibetribeDir(e.home);
   const reporter = join(dir, "reporter.mjs");
   const tokenPath = tokenPathOf(e, dir);
-  const nodeCopy = e.copyNode ? `node-${e.copyNode.version}.exe` : null;
+  const mac = e.platform === "darwin";
+  const nodeCopy = e.copyNode ? `node-${e.copyNode.version}${mac ? "" : ".exe"}` : null;
   const node = nodeCopy ? join(dir, nodeCopy) : e.nodePath;
   const previousCopies = (ourHookCommands(before) ?? []).map((c) =>
     c.slice(c.lastIndexOf("/") + 1),
   );
 
-  const cmd: ReporterCommand = { node: slashes(node), reporter: slashes(reporter) };
+  // a backslash is a plain file name character on macOS, not a separator
+  const cmd: ReporterCommand = mac
+    ? { node, reporter }
+    : { node: slashes(node), reporter: slashes(reporter) };
+  for (const p of mac ? [cmd.node, cmd.reporter] : [])
+    if (UNSAFE_IN_COMMAND.test(p))
+      throw new SetupError(
+        `${p}: characters that cannot be written into a hook command; nothing was changed.`,
+      );
   let settings: Settings;
   let previous: ReturnType<typeof applyStatusline>["previous"];
   try {
@@ -189,6 +209,7 @@ export function install(e: SetupEnv): void {
   writeTextIfChanged(reporter, e.reporterSource);
   // a copy that exists is never replaced: Windows locks it while a hook runs it
   if (nodeCopy && !existsSync(node)) copyFileAtomic(e.nodePath, node);
+  if (nodeCopy && mac) chmodSync(node, 0o755);
   if (e.platform !== "linux") ensureToken(tokenPath, e.log, e.randomToken);
   e.log(
     e.copyNode
@@ -209,10 +230,12 @@ export function install(e: SetupEnv): void {
     const backup = writeJsonWithBackup(path, settings, e.now);
     e.log(`${path}: hooks and statusline installed${backup ? ` (backup ${backup})` : ""}`);
   }
-  if (nodeCopy) removeOtherNodes(dir, [nodeCopy, ...previousCopies]);
+  installOpencode(e.home, e.opencodeSource, e.log);
+  if (nodeCopy) removeOtherNodes(e.platform, dir, [nodeCopy, ...previousCopies]);
 }
 
 export function uninstall(e: SetupEnv): void {
+  uninstallOpencode(e.home, e.log);
   const path = settingsPath(e.home);
   const before = readSettings(path);
   if (!before) {

@@ -29,6 +29,7 @@ const view = (fields: Partial<SessionView>): SessionView => ({
   id: "win/s",
   key: { host: "win", sessionId: "s" },
   hostKind: "windows",
+  agent: "claude",
   badge: "WIN",
   title: "Secret title",
   cwd: "C:/p",

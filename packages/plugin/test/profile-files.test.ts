@@ -13,7 +13,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type Deps, locatePages, parseTasklist, readProfiles, run } from "../scripts/profile-files";
+import {
+  type Deps,
+  locatePages,
+  parseTasklist,
+  profilesDirOf,
+  readProfiles,
+  run,
+  streamDeckRunning,
+} from "../scripts/profile-files";
 import { actionsOf, describePage, type PageManifest } from "../scripts/profile-layout";
 import { foreign, MISCHFORM, PAGE1_ID, PAGE2_ID, page, writeProfile } from "./profile-fixture";
 
@@ -128,7 +136,53 @@ describe("parseTasklist", () => {
   });
 });
 
+describe("streamDeckRunning", () => {
+  type Spawn = NonNullable<Parameters<typeof streamDeckRunning>[1]>;
+  const spawn = (result: { status: number | null; stdout?: string; error?: Error }) => {
+    const calls: [string, readonly string[]][] = [];
+    const fn = ((file: string, args: readonly string[]) => {
+      calls.push([file, args]);
+      return { stdout: "", ...result };
+    }) as unknown as Spawn;
+    return { calls, fn };
+  };
+
+  it("asks pgrep for the Stream Deck process on the Mac", () => {
+    const found = spawn({ status: 0, stdout: "812\n" });
+    expect(streamDeckRunning("mac", found.fn)).toBe(true);
+    expect(found.calls).toEqual([["/usr/bin/pgrep", ["-x", "Stream Deck"]]]);
+    expect(streamDeckRunning("mac", spawn({ status: 1 }).fn)).toBe(false);
+    expect(streamDeckRunning("mac", spawn({ status: 3 }).fn)).toBeNull();
+    expect(streamDeckRunning("mac", spawn({ status: null, error: new Error("x") }).fn)).toBeNull();
+  });
+
+  it("keeps asking tasklist.exe on Windows", () => {
+    const none = spawn({ status: 0, stdout: "INFO: No tasks are running.\r\n" });
+    expect(streamDeckRunning("windows", none.fn)).toBe(false);
+    expect(none.calls).toEqual([["tasklist.exe", ["/FI", "IMAGENAME eq StreamDeck.exe", "/NH"]]]);
+  });
+});
+
+describe("profilesDirOf", () => {
+  it("knows ProfilesV3 on the Mac and leaves the WSL path to the caller", () => {
+    expect(profilesDirOf("mac", "/Users/u")).toBe(
+      join("/Users/u", "Library", "Application Support", "com.elgato.StreamDeck", "ProfilesV3"),
+    );
+    expect(profilesDirOf("windows", "/home/u")).toBeNull();
+  });
+});
+
 describe("profile:layout show", () => {
+  it("uses the default ProfilesV3 when no folder is given", () => {
+    expect(run(["show"], deps({ defaultRoot: root }))).toBe(0);
+    expect(lines[0]).toMatch(/model 20GBL9901$/);
+  });
+
+  it("still needs a folder without a default", () => {
+    expect(run(["show"], deps())).toBe(1);
+    expect(lines[0]).toMatch(/^refused: usage/);
+  });
+
   it("prints model, pages in order and marks the VibeTribe page", () => {
     expect(run(["show", root], deps())).toBe(0);
     expect(lines[0]).toMatch(/model 20GBL9901$/);

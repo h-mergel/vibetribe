@@ -1,6 +1,6 @@
 import { createServer } from "node:net";
 import type { SessionView } from "@vibetribe/core";
-import type { HubState } from "@vibetribe/hub";
+import type { HubState, Platform } from "@vibetribe/hub";
 import type { Variant } from "@vibetribe/render";
 import { Deck } from "../src/deck/deck";
 import { defaultMk2Layout, type KeyPlacement } from "../src/deck/keys";
@@ -12,6 +12,7 @@ export function view(over: Partial<SessionView> = {}): SessionView {
     id: `${host}/${sessionId}`,
     key: { host, sessionId },
     hostKind: "wsl",
+    agent: "claude",
     badge: "WSL",
     title: sessionId,
     cwd: `/home/h/${sessionId}`,
@@ -77,7 +78,13 @@ export const waiting = (id: string, since: number) =>
  * refuse that key from now on (any other id accepts everything again).
  */
 export function deckHarness(
-  o: { max?: number; keys?: KeyPlacement[]; variant?: Variant; log?: (line: string) => void } = {},
+  o: {
+    max?: number;
+    keys?: KeyPlacement[];
+    variant?: Variant;
+    platform?: Platform;
+    log?: (line: string) => void;
+  } = {},
 ) {
   const sends: { id: string; image: string }[] = [];
   let refused: string | null = null;
@@ -88,6 +95,7 @@ export function deckHarness(
     },
     maxFramesPerSecond: o.max ?? 10,
     ...(o.variant ? { variant: o.variant } : {}),
+    ...(o.platform ? { platform: o.platform } : {}),
     ...(o.log ? { log: o.log } : {}),
   });
   for (const k of o.keys ?? defaultMk2Layout()) d.keyAppeared(k, T0);

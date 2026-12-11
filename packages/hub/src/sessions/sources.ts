@@ -1,11 +1,16 @@
+import { win32 } from "node:path";
 import type { HostKind, HostSnapshot, SessionFileInfo } from "@vibetribe/core";
 import {
-  filetimeToMs,
-  linuxStartTime,
-  parseSessionFile,
-  pidFromFileName,
-  type SessionFile,
-} from "./parse";
+  isGone,
+  type LastGood,
+  pidsOf,
+  prune,
+  readSessionFile,
+  UNRESOLVED_TTL_MS,
+} from "./file-session";
+import { filetimeToMs, linuxStartTime } from "./parse";
+
+export { isGone };
 
 export interface DirPort {
   list(dir: string): Promise<string[]>;
@@ -59,49 +64,11 @@ export interface WslSourcePorts {
   readStat(pid: number): Promise<string | null>;
 }
 
-/** The process or file vanished between two steps — expected, not an error. */
-export const isGone = (err: unknown): boolean => {
-  const code = (err as NodeJS.ErrnoException | null)?.code;
-  return code === "ENOENT" || code === "ESRCH";
-};
-
 /** A Windows session file belongs to the running process: its procStart (FILETIME) is the creation time, ±1 ms. */
 export function isSameProcess(procStart: string, createdMs: number): boolean {
   const ms = filetimeToMs(procStart);
   return ms !== null && Math.abs(ms - createdMs) <= 1;
 }
-
-const pidsOf = (names: string[]): number[] =>
-  names.map(pidFromFileName).filter((p): p is number => p !== null);
-
-/**
- * Reads <dir>\\<pid>.json. Returns null when the file vanished, is unparseable (e.g. half-written)
- * or names a different pid; other errors are thrown.
- */
-async function readSessionFile(fs: DirPort, dir: string, pid: number): Promise<SessionFile | null> {
-  let text: string;
-  try {
-    text = await fs.read(`${dir}\\${pid}.json`);
-  } catch (err) {
-    if (isGone(err)) return null;
-    throw err;
-  }
-  const parsed = parseSessionFile(text);
-  return parsed && parsed.info.pid === pid ? parsed : null;
-}
-
-/** Last successfully parsed info of a verified session, with the start time it was verified against. */
-interface LastGood {
-  info: SessionFileInfo;
-  procStart: string;
-}
-
-function prune<V>(map: Map<number, V>, keep: ReadonlySet<number>): void {
-  for (const pid of map.keys()) if (!keep.has(pid)) map.delete(pid);
-}
-
-/** How long a pid without a resolvable creation time is not queried again. */
-const UNRESOLVED_TTL_MS = 60_000;
 
 export class WindowsSessionSource implements SessionSource {
   readonly name = "sessions:win";
@@ -166,7 +133,7 @@ export class WindowsSessionSource implements SessionSource {
     // no creation time (yet): nothing to verify against, so never carry forward
     if (procMs === undefined) return null;
 
-    const file = await readSessionFile(this.#p.fs, this.#p.dir, pid);
+    const file = await readSessionFile(this.#p.fs, win32.join(this.#p.dir, `${pid}.json`), pid);
     if (!file) return this.#carried(this.#lastGood.get(pid), procMs);
 
     if (file.procStart !== null && isSameProcess(file.procStart, procMs)) {
@@ -227,7 +194,7 @@ export class WslSessionSource implements SessionSource {
     prune(this.#lastGood, new Set(starts.keys()));
     const sessions: SessionFileInfo[] = [];
     for (const [pid, start] of starts) {
-      const file = await readSessionFile(this.#p.fs, dir, pid);
+      const file = await readSessionFile(this.#p.fs, win32.join(dir, `${pid}.json`), pid);
       const good = this.#lastGood.get(pid);
       if (!file) {
         if (good && good.procStart === start) sessions.push(good.info);

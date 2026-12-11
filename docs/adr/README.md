@@ -17,3 +17,6 @@ Short MADR format: context, decision, alternatives, consequences. One file per d
 | [0011](0011-setup-from-the-plugin.md) | Setup from the plugin, a Node copy as hook runtime, WSL by click | accepted |
 | [0012](0012-looked-at-remote-questions.md) | Remote questions that were looked at become calm until the session has news | accepted |
 | [0013](0013-gitlab-pipelines-as-hub-source.md) | GitLab pipelines as an opt-in source in the hub | accepted |
+| [0014](0014-macos-as-a-second-platform.md) | macOS as a second platform: platform seam, host id `mac`, keychain with lock check | accepted |
+| [0015](0015-opencode-sessions-via-a-plugin.md) | opencode sessions through a plugin inside opencode | accepted, partly superseded by 0016 |
+| [0016](0016-agent-as-a-box-around-the-origin.md) | opencode sessions show their origin in a box | accepted |

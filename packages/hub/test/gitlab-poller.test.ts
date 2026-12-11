@@ -163,7 +163,7 @@ describe("GitlabPoller", () => {
     const v = s.last();
     expect(v.user).toBe("h2k");
     expect(v.tokenExpiresAt).toBe(T0 + 30 * 24 * 60 * MIN);
-    expect(v.projects).toEqual([{ id: 7, name: "app", error: null }]);
+    expect(v.projects).toEqual([{ id: 7, name: "app", defaultBranch: "main", error: null }]);
     expect(v.units.map((u) => [u.id, u.state, u.main, u.own])).toEqual([
       ["7:b:feat", "running", false, true],
       ["7:b:main", "success", true, false],
@@ -555,7 +555,9 @@ describe("GitlabPoller", () => {
     await s.poller.poll(T0 + 10 * MIN);
     expect(s.named("branchExists")).toHaveLength(2);
     expect(s.last().units.map((u) => u.id)).toContain("7:b:feat");
-    expect(s.last().projects).toEqual([{ id: 7, name: "app", error: "Not found" }]);
+    expect(s.last().projects).toEqual([
+      { id: 7, name: "app", defaultBranch: "main", error: "Not found" },
+    ]);
     expect(s.logs).toContain("gitlab: 1 end checks left open, project not reachable");
   });
 
@@ -693,8 +695,8 @@ describe("GitlabPoller", () => {
         .sort(),
     ).toEqual([7, 7, 8, 8]);
     expect(s.last().projects).toEqual([
-      { id: 7, name: "app", error: null },
-      { id: 8, name: "lib", error: null },
+      { id: 7, name: "app", defaultBranch: "main", error: null },
+      { id: 8, name: "lib", defaultBranch: "main", error: null },
     ]);
     expect(s.last().user).toBe("h2k");
     expect(s.oks).toHaveLength(oks + 1);
@@ -716,8 +718,8 @@ describe("GitlabPoller", () => {
     expect(s.oks).toEqual([T0]);
     expect(s.last().user).toBe("h2k");
     expect(s.last().projects).toEqual([
-      { id: 7, name: "app", error: null },
-      { id: 8, name: "p8", error: "No access" },
+      { id: 7, name: "app", defaultBranch: "main", error: null },
+      { id: 8, name: "p8", defaultBranch: "main", error: "No access" },
     ]);
   });
 });

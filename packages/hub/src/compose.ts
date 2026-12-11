@@ -1,17 +1,10 @@
-import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PORT_FILE } from "@vibetribe/protocol";
-import type { BackgroundPorts } from "./background/keeper";
-import { codeOf, skipped } from "./doctor/check";
-import { checkDesktop } from "./doctor/desktop";
-import { checkPortFile } from "./doctor/hub";
-import { writeFileAtomic } from "./files";
-import { DesktopFocus, desktopSessionRoots } from "./focus/desktop";
-import { desktopConfigFiles, readDesktopPins } from "./pins/desktop";
-import { fetchRemoteSessions } from "./remote/api";
+import { noAccount } from "./account";
+import { claudeSummary, claudeVersion, sharedHubConfig, vibetribeDir } from "./compose-shared";
 import { REMOTE_SOURCE } from "./remote/names";
 import { type HubConfig, parsePort } from "./runtime";
 import {
@@ -26,29 +19,12 @@ import {
   wslReadStat,
 } from "./sessions/ports";
 import { type SessionSource, WindowsSessionSource, WslSessionSource } from "./sessions/sources";
-import {
-  claudeRunner,
-  findClaudeExe,
-  parseClaudeVersion,
-  runClaudeVersion,
-  startSignIn,
-} from "./usage/cli";
+import { claudeRunner, findClaudeExe, runClaudeVersion, startSignIn } from "./usage/cli";
 import { TokenRefresher } from "./usage/refresh";
-import { fetchUsage, parseUsageCache, pickCredentials } from "./usage/usage";
+import { pickCredentials } from "./usage/usage";
 
-/**
- * Where the hub listens when DEFAULT_PORT cannot be bound. WSL's mirrored networking reserves a
- * 4096-port block on the Windows side that moves between WSL starts (seen: 40525–44620 and
- * 44620–48715). These ports lie below Windows' dynamic range (49152–65535) and 6000 apart, so one
- * such block covers at most one of them.
- */
-export const FALLBACK_PORTS: readonly number[] = [37710, 31710, 25710];
+export { backgroundFilePorts, FALLBACK_PORTS, FALLBACK_VERSION } from "./compose-shared";
 
-/** %USERPROFILE%\.vibetribe: the token setup wrote and the port file the reporters read. */
-const vibetribeDir = (home: string): string => join(home, ".vibetribe");
-
-/** The claude-code version in the User-Agent header until `claude --version` has answered. */
-export const FALLBACK_VERSION = "2.1.287";
 const LOG_MAX_BYTES = 1_000_000;
 const LOG_KEEP = 5;
 
@@ -120,30 +96,7 @@ export function createFileLog(dir: string, name: string): (line: string) => void
   };
 }
 
-/** The saved background jobs: read once at start (missing file = null), replaced atomically on every change. */
-export function backgroundFilePorts(path: string): BackgroundPorts {
-  return {
-    load: async () => {
-      try {
-        return await readFile(path, "utf8");
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw err;
-      }
-    },
-    save: (text) => writeFileAtomic(path, text),
-  };
-}
-
-/** %APPDATA%\vibetribe\pipelines.json: the GitLab units and seen marks, same handling as background.json. */
-export function pipelinesFilePorts(
-  env: NodeJS.ProcessEnv = process.env,
-  home = homedir(),
-): BackgroundPorts {
-  return backgroundFilePorts(join(dataDirOf(env, home), "pipelines.json"));
-}
-
-/** The ingress token `setup` wrote; null when setup has not run on this Windows user. */
+/** The ingress token in ~/.vibetribe/token; null while neither setup nor the plugin has written it. */
 export function readHubToken(home = homedir()): string | null {
   try {
     return readFileSync(join(vibetribeDir(home), "token"), "utf8").trim() || null;
@@ -181,7 +134,8 @@ export interface WindowsHubConfig {
  * Composition of the real Windows adapters (session files, WSL, usage endpoint, CLI refresh);
  * shared by the standalone hub (main.ts) and the Stream Deck plugin. Pure wiring, no loops. The
  * plugin must reach `streamDeck.connect()` quickly: only `where.exe claude` runs here (at most
- * 5 s); `claude --version` and every WSL call run later.
+ * 5 s); `claude --version` and every WSL call run later. VIBETRIBE_NO_ACCOUNT=1 skips the lookup
+ * and every credentials read.
  */
 export async function windowsHubConfig(o: WindowsHubOptions): Promise<WindowsHubConfig> {
   const env = o.env ?? process.env;
@@ -189,8 +143,11 @@ export async function windowsHubConfig(o: WindowsHubOptions): Promise<WindowsHub
   const { port, warning } = parsePort(env.VIBETRIBE_PORT);
   if (warning) o.log(warning);
 
+  const off = noAccount(env);
   let wsl: WslAccess | null = null;
+  // reads `wsl` at call time: once `wslSource` has set it, WSL's credentials count too
   async function readCredentials() {
+    if (off) return null;
     const paths = await credentialPaths(home, wsl);
     const texts: string[] = [];
     for (const path of paths) {
@@ -212,23 +169,7 @@ export async function windowsHubConfig(o: WindowsHubOptions): Promise<WindowsHub
     }),
   ];
 
-  const exe = (o.findExe ?? findClaudeExe)();
-  // The version only feeds the User-Agent header: requests before `claude --version` answers carry the fallback.
-  let version = FALLBACK_VERSION;
-  if (exe) {
-    (o.runVersion ?? runClaudeVersion)(exe).then(
-      (out) => {
-        version = parseClaudeVersion(out) ?? FALLBACK_VERSION;
-      },
-      (err) => {
-        o.log(`claude --version failed (${String(err)}); keeping ${FALLBACK_VERSION}`);
-      },
-    );
-  }
-  const cachePath = join(dataDirOf(env, home), "usage-cache.json");
-  const portFile = join(vibetribeDir(home), PORT_FILE);
-  const dirs = desktopDirs(env, home);
-  const focus = new DesktopFocus(desktopSessionRoots(dirs), nodeDirPort);
+  const exe = off ? null : (o.findExe ?? findClaudeExe)();
   const refresher = new TokenRefresher({
     // without claude.exe there is nothing to refresh with; the deck then shows "Sign in"
     run: exe ? claudeRunner(exe) : async () => false,
@@ -237,7 +178,7 @@ export async function windowsHubConfig(o: WindowsHubOptions): Promise<WindowsHub
   });
 
   return {
-    summary: `sources ${[...sources.map((s) => s.name), REMOTE_SOURCE].join(", ")}, claude ${exe ?? "not found"}`,
+    summary: `sources ${[...sources.map((s) => s.name), REMOTE_SOURCE].join(", ")}, ${claudeSummary(exe, off)}`,
     signIn: exe ? () => startSignIn(exe, o.log) : null,
     wslSource: (distro) => {
       wsl = wslAccess(distro, env);
@@ -248,53 +189,18 @@ export async function windowsHubConfig(o: WindowsHubOptions): Promise<WindowsHub
         readStat: wslReadStat(distro),
       });
     },
-    config: {
+    config: sharedHubConfig({
+      home,
       port,
-      fallbackPorts: FALLBACK_PORTS,
-      // the reporters read it next to the token, in WSL through /mnt/c
-      savePort: (bound) => writeFileAtomic(portFile, String(bound)),
-      // a random token keeps the ingress closed when setup never ran (createIngress refuses "")
-      token: o.token ?? randomUUID(),
-      tokenMissing: o.token === null,
+      token: o.token,
       sources,
-      usage: {
-        refresher,
-        ports: {
-          readCredentials,
-          fetchUsage: (accessToken) => fetchUsage(accessToken, version),
-          loadCache: async () => {
-            try {
-              return parseUsageCache(await readFile(cachePath, "utf8"));
-            } catch {
-              return null;
-            }
-          },
-          saveCache: (input, at) => writeFileAtomic(cachePath, JSON.stringify({ input, at })),
-        },
-      },
-      // same read-only credentials as the usage poller; the token never leaves the request
-      remote: {
-        ports: {
-          readCredentials,
-          fetchSessions: (accessToken) => fetchRemoteSessions(accessToken, version),
-        },
-      },
-      background: backgroundFilePorts(join(dataDirOf(env, home), "background.json")),
-      // Claude Desktop's own state: only ever read
-      pins: () => readDesktopPins(desktopConfigFiles(dirs), (path) => readFile(path, "utf8")),
-      focus: (ids) => focus.focusedAt(ids),
-      // the part of `pnpm drift` that needs neither tokens nor WSL
-      drift: async (bound) => [
-        ...(await checkDesktop({ dirs, home, fs: nodeDirPort, now: Date.now() })),
-        await readFile(portFile, "utf8").then(
-          (text) => checkPortFile(text, bound),
-          (err) =>
-            codeOf(err) === "ENOENT"
-              ? checkPortFile(null, bound)
-              : skipped("port file", `unreadable right now (${codeOf(err)})`),
-        ),
-      ],
+      readCredentials,
+      refresher,
+      dataDir: dataDirOf(env, home),
+      portFile: join(vibetribeDir(home), PORT_FILE),
+      desktopDirs: desktopDirs(env, home),
+      version: claudeVersion(exe, o.runVersion ?? runClaudeVersion, o.log),
       log: o.log,
-    },
+    }),
   };
 }

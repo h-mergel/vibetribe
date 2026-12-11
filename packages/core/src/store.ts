@@ -7,6 +7,7 @@ import {
   type SessionRecord,
 } from "./session";
 import {
+  type Agent,
   type BackgroundKind,
   type BackgroundRecord,
   type Badge,
@@ -26,6 +27,10 @@ const REMOTE_REMOVE_MS = 210_000;
 const HOOK_ONLY_TTL_MS = 1_800_000;
 const BACKGROUND_STALE_MS = 1_800_000;
 const TOMBSTONE_MS = 60_000;
+/** an opencode process says it is alive every 10 s */
+const AGENT_SILENT_MS = 35_000;
+/** a longer pause between two ticks: the computer slept, and the opencode processes with it */
+const TICK_GAP_MS = 10_000;
 /** a hook-only session older than this is dropped by a snapshot that does not list it */
 const HOOK_ONLY_GRACE_MS = 15_000;
 
@@ -34,7 +39,7 @@ export function basenameAny(path: string): string {
   return parts[parts.length - 1] ?? "";
 }
 
-const BADGE: Record<HostKind, Badge> = { windows: "WIN", wsl: "WSL", remote: "REM" };
+const BADGE: Record<HostKind, Badge> = { windows: "WIN", wsl: "WSL", mac: "MAC", remote: "REM" };
 
 /**
  * Spec §4.1: the badge names where the session runs. Claude Desktop starts sessions on Windows and
@@ -44,7 +49,7 @@ const BADGE: Record<HostKind, Badge> = { windows: "WIN", wsl: "WSL", remote: "RE
 const badgeOf = (hostKind: HostKind): Badge => BADGE[hostKind];
 
 function titleOf(rec: SessionRecord): string {
-  return rec.file?.name?.trim() || basenameAny(rec.cwd) || "claude";
+  return rec.file?.name?.trim() || rec.title?.trim() || basenameAny(rec.cwd) || rec.agent;
 }
 
 function endReason(reason: string | null): RemovalReason {
@@ -61,6 +66,9 @@ export class SessionStore {
   readonly #sessions = new Map<string, SessionRecord>();
   readonly #hostSeenAt = new Map<string, number>();
   readonly #endedUntil = new Map<string, number>();
+  /** opencode process -> its last sign of life */
+  readonly #aliveAt = new Map<string, number>();
+  #lastTick: number | null = null;
 
   apply(ev: CoreEvent): Removal[] {
     const id = keyOf(ev.key);
@@ -77,7 +85,9 @@ export class SessionStore {
       if (existing) applyEvent(existing, ev);
       return [];
     }
-    const rec = existing ?? this.#create(ev.key, ev.hostKind, ev.at, ev.cwd ?? "");
+    if (ev.instance) this.alive(ev.instance, ev.at);
+    if (!existing && (ev.type === "renamed" || ev.type === "interrupted")) return [];
+    const rec = existing ?? this.#create(ev.key, ev.hostKind, ev.at, ev.cwd ?? "", ev.agent);
     applyEvent(rec, ev);
     return [];
   }
@@ -108,12 +118,21 @@ export class SessionStore {
     this.#applyFileInfo(host, hostKind, at, info);
   }
 
+  /** An opencode process runs; its sessions leave once it falls silent. */
+  alive(instance: string, at: number): void {
+    this.#aliveAt.set(instance, at);
+  }
+
   tick(now: number): Removal[] {
+    if (this.#lastTick !== null && now - this.#lastTick > TICK_GAP_MS)
+      for (const instance of this.#aliveAt.keys()) this.#aliveAt.set(instance, now);
+    this.#lastTick = now;
     const removed: Removal[] = [];
     for (const [id, rec] of this.#sessions) {
       let reason: RemovalReason | null = null;
       if (rec.hostKind === "remote" && now - this.#hostAt(rec) >= REMOTE_REMOVE_MS)
         reason = "no_signal_timeout";
+      else if (rec.agent === "opencode") reason = this.#opencodeEnd(rec, now);
       else if (rec.fileLinkedAt === null && now - rec.lastEventAt >= HOOK_ONLY_TTL_MS)
         reason = "hook_only_ttl";
       if (reason) {
@@ -121,6 +140,8 @@ export class SessionStore {
         removed.push(removal(rec, reason));
       }
     }
+    for (const [instance, at] of this.#aliveAt)
+      if (now - at >= AGENT_SILENT_MS) this.#aliveAt.delete(instance);
     for (const [id, until] of this.#endedUntil) if (until <= now) this.#endedUntil.delete(id);
     return removed;
   }
@@ -153,6 +174,19 @@ export class SessionStore {
     return true;
   }
 
+  /**
+   * opencode reports no end of a session: it leaves with its process, or once nothing has run,
+   * waited or stood unseen for the TTL.
+   */
+  #opencodeEnd(rec: SessionRecord, now: number): RemovalReason | null {
+    const at = rec.instance === null ? undefined : this.#aliveAt.get(rec.instance);
+    if (at === undefined || now - at >= AGENT_SILENT_MS) return "agent_gone";
+    const state = deriveState(rec);
+    const quiet = state === "idle" || (state === "error" && rec.episode?.seen === true);
+    const since = Math.max(rec.lastEventAt, rec.seenAt ?? rec.lastEventAt);
+    return quiet && now - since >= HOOK_ONLY_TTL_MS ? "hook_only_ttl" : null;
+  }
+
   #markHostSeen(host: string, at: number): void {
     this.#hostSeenAt.set(
       host,
@@ -174,8 +208,14 @@ export class SessionStore {
     return id;
   }
 
-  #create(key: SessionKey, hostKind: HostKind, at: number, cwd: string): SessionRecord {
-    const rec = newSession(key, hostKind, at, cwd);
+  #create(
+    key: SessionKey,
+    hostKind: HostKind,
+    at: number,
+    cwd: string,
+    agent?: Agent,
+  ): SessionRecord {
+    const rec = newSession(key, hostKind, at, cwd, agent);
     this.#sessions.set(keyOf(key), rec);
     return rec;
   }
@@ -205,6 +245,7 @@ export class SessionStore {
       id: keyOf(rec.key),
       key: rec.key,
       hostKind: rec.hostKind,
+      agent: rec.agent,
       badge: badgeOf(rec.hostKind),
       title: titleOf(rec),
       cwd: rec.cwd,

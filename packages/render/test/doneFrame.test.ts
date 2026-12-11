@@ -15,6 +15,7 @@ const done: SessionView = {
   id: "win/d",
   key: { host: "win", sessionId: "d" },
   hostKind: "windows",
+  agent: "claude",
   badge: "WIN",
   title: "Refactor hub",
   cwd: "/c/proj",

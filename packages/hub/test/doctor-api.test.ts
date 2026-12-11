@@ -42,6 +42,12 @@ describe("checkCredentials", () => {
     );
     expect(checkCredentials(null, 0, NOW)).toEqual(skipped("credentials", "no credentials file"));
   });
+
+  it("names the source it read from", () => {
+    expect(checkCredentials(null, 0, NOW, "keychain item")).toEqual(
+      skipped("credentials", "no keychain item"),
+    );
+  });
 });
 
 describe("checkRemoteList", () => {

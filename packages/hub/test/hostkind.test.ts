@@ -6,7 +6,7 @@ import { REMOTE_HOST, REMOTE_SOURCE } from "../src/remote/names";
 const stop = (os: HookEnvelope["source"]["os"]): HookEnvelope => ({
   v: 1,
   kind: "hook",
-  source: { host: "mac:mbp", os, distro: null, entrypoint: "cli" },
+  source: { host: "mac", os, distro: null, entrypoint: "cli" },
   session: { id: "m1", cwd: "/Users/h/p", pid: 9, hostSessionId: null },
   event: {
     name: "Stop",
@@ -23,14 +23,14 @@ const stop = (os: HookEnvelope["source"]["os"]): HookEnvelope => ({
 });
 
 describe("hostKindOf", () => {
-  it("keeps windows and wsl and turns a Mac into a remote host", () => {
+  it("keeps the reporter's OS as the host kind", () => {
     expect(hostKindOf("windows")).toBe("windows");
     expect(hostKindOf("wsl")).toBe("wsl");
-    expect(hostKindOf("mac")).toBe("remote");
+    expect(hostKindOf("mac")).toBe("mac");
   });
 
-  it("hook events from a Mac reporter carry hostKind remote", () => {
-    expect(normalizeHook(stop("mac"), 5)[0]).toMatchObject({ type: "stop", hostKind: "remote" });
+  it("hook events from a Mac reporter carry hostKind mac", () => {
+    expect(normalizeHook(stop("mac"), 5)[0]).toMatchObject({ type: "stop", hostKind: "mac" });
     expect(normalizeHook(stop("wsl"), 5)[0]).toMatchObject({ hostKind: "wsl" });
   });
 

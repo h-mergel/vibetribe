@@ -21,12 +21,15 @@ import {
   type FrameKind,
   jobsWord,
   LEVEL_COLOR,
+  origin,
+  originWidth,
   overflowPill,
   pillWidth,
   segments,
   frame as sharedFrame,
   limit as sharedLimit,
 } from "./shared";
+import { statusRowYs } from "./status-layout";
 import { type Anchor, escapeXml, n, svgDoc, text as svgText } from "./svg";
 import { C, HEALTH, S, STATES, STROKE, TINT } from "./theme";
 
@@ -122,12 +125,11 @@ export function slot(m: SlotTile): string {
   }
 
   /* footer: origin always right; left: clock, press feedback, or the background badge */
-  const { badge } = m;
-  out += text("vt-badge", CALM.max, 126, badge, S.meta, 700, C.muted, "end");
+  out += origin(m, CALM.max, 126);
   if (m.flash) out += text("vt-jump", CALM.m, 126, FLASH_TEXT[m.flash], S.meta, 400, C.ink);
   else if (hasClock && m.wait != null) {
     const [num, unit] = clockParts(m.wait);
-    const room = CALM.w - textWidth(badge, S.meta, 700) - 8;
+    const room = CALM.w - originWidth(m) - 8;
     const size = textWidth(num, 22, 700) + 4 + textWidth(unit, S.meta, 400) <= room ? 22 : S.clock;
     out += clockText("vt-clock", CALM.m, 126, m.wait, size);
   } else if (bgOn) out += bgBadge(CALM.m, 126);
@@ -241,15 +243,7 @@ export function status(m: StatusTile): string {
   let out = m.alert ? frame("thick", C.error, 1) : "";
   if (m.expanded) {
     // tap: all sources for 5 s
-    // a fifth row (CI, only while GitLab is on) tightens the rows
-    const five = m.rows.length > 4;
-    const ey = m.alert
-      ? five
-        ? [26, 46, 66, 86, 106]
-        : [32, 56, 80, 104]
-      : five
-        ? [32, 55, 78, 101, 124]
-        : [36, 64, 92, 120];
+    const ey = statusRowYs("comfortable", m.rows.length, !!m.alert);
     m.rows.slice(0, 5).forEach((r, i) => {
       out += row(r, ey[i] ?? 0, C[HEALTH[r.health].label], CALM.max, "end");
     });

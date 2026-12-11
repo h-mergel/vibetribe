@@ -27,12 +27,12 @@ export interface PlacedElement extends TileElement {
 
 const TEXT = /<text [^>]*>[^<]*<\/text>/g;
 const GROUP = /<g id="(vt-[a-z-]*glyph[^"]*|vt-ahead|vt-calm|vt-top-glyph|vt-bg-glyph)"/g;
-const PILL = /<rect id="vt-overflow-pill"[^>]*\/>/g;
+const BOX = /<rect id="(vt-overflow-pill|vt-chip)"[^>]*\/>/g;
 
 const attr = (el: string, name: string): string =>
   new RegExp(`\\b${name}="([^"]*)"`).exec(el)?.[1] ?? "";
 
-/** Texts, symbol groups (nested groups included) and the overflow pill of one tile. */
+/** Texts, symbol groups (nested groups included) and the boxes around texts of one tile. */
 export function extractElements(svg: string): TileElement[] {
   const out: TileElement[] = [];
   for (const m of svg.matchAll(TEXT))
@@ -49,8 +49,7 @@ export function extractElements(svg: string): TileElement[] {
       }
     }
   }
-  for (const m of svg.matchAll(PILL))
-    out.push({ id: "vt-overflow-pill", fragment: m[0], size: null });
+  for (const m of svg.matchAll(BOX)) out.push({ id: m[1] ?? "", fragment: m[0], size: null });
   return out;
 }
 
@@ -82,8 +81,9 @@ export function layoutIssues(elements: PlacedElement[]): string[] {
       const a = elements[i];
       const b = elements[j];
       if (!a || !b) continue;
-      const pill = new Set([a.id, b.id]);
-      if (pill.has("vt-overflow") && pill.has("vt-overflow-pill")) continue; // the count sits in its pill
+      const pair = new Set([a.id, b.id]);
+      if (pair.has("vt-overflow") && pair.has("vt-overflow-pill")) continue; // the count sits in its pill
+      if (pair.has("vt-badge") && pair.has("vt-chip")) continue; // the origin sits in its box
       const A = a.box;
       const B = b.box;
       if (

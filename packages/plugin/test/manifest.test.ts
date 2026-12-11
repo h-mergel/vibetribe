@@ -4,6 +4,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { dataDirFor, platformOf } from "@vibetribe/hub";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ACTION_UUIDS, PLUGIN_UUID } from "../src/ids";
 import { PREFER_PINNED_KEY } from "../src/settings";
@@ -25,7 +26,7 @@ const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as
   SupportURL: string;
   PropertyInspectorPath: string;
   Software: { MinimumVersion: string };
-  OS: { Platform: string }[];
+  OS: { Platform: string; MinimumVersion: string }[];
   Actions: {
     UUID: string;
     Icon: string;
@@ -48,12 +49,15 @@ describe("manifest", () => {
     );
     expect(manifest.Actions).toHaveLength(Object.keys(ACTION_UUIDS).length);
     expect(new Set(manifest.Actions.map((a) => a.UUID)).size).toBe(manifest.Actions.length);
-    expect(manifest.Version).toBe("1.1.0.0");
+    expect(manifest.Version).toBe("1.2.0.0");
     expect(manifest.Author).toBe("h2k.dev");
     expect(manifest.URL).toBe("https://github.com/h-mergel/vibetribe");
     expect(manifest.SupportURL).toBe("https://github.com/h-mergel/vibetribe/issues");
     expect(manifest.Software.MinimumVersion).toBe("7.1");
-    expect(manifest.OS.some((o) => o.Platform === "windows")).toBe(true);
+    expect(manifest.OS).toEqual([
+      { Platform: "mac", MinimumVersion: "13" },
+      { Platform: "windows", MinimumVersion: "10" },
+    ]);
     for (const a of manifest.Actions) {
       expect(a.Controllers).toEqual(["Keypad"]);
       expect(a.SupportedInMultiActions).toBe(false);
@@ -192,12 +196,31 @@ describe("bundle at runtime", () => {
     for (const d of scratch.splice(0)) rmSync(d, { recursive: true, force: true });
   });
 
-  /** Runs bin/plugin.js of `pluginDir` with scratch profile dirs, a free hub port and no Stream Deck. */
-  async function run(pluginDir: string) {
+  /**
+   * Runs bin/plugin.js of `pluginDir` with scratch profile dirs, a free hub port and no Stream Deck.
+   * VIBETRIBE_NO_ACCOUNT keeps it away from the real keychain and from `claude`.
+   */
+  async function run(pluginDir: string, extraEnv: Record<string, string> = {}) {
     const root = mkdtempSync(join(tmpdir(), "vibetribe-smoke-"));
     scratch.push(root);
     const hubPort = await freePort();
     const sdPort = await freePort(); // nothing listens there: the SDK connect is refused
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      APPDATA: root,
+      LOCALAPPDATA: root,
+      HOME: root,
+      USERPROFILE: root,
+      VIBETRIBE_PORT: String(hubPort),
+      VIBETRIBE_WSL_DISTRO: "none",
+      VIBETRIBE_NO_ACCOUNT: "1",
+      ...extraEnv,
+    };
+    const logPath = join(
+      dataDirFor(platformOf(process.platform, env).platform, env, root),
+      "logs",
+      "plugin.log",
+    );
     const child = spawn(
       process.execPath,
       [
@@ -222,17 +245,7 @@ describe("bundle at runtime", () => {
           devices: [],
         }),
       ],
-      {
-        env: {
-          ...process.env,
-          APPDATA: root,
-          LOCALAPPDATA: root,
-          HOME: root,
-          USERPROFILE: root,
-          VIBETRIBE_PORT: String(hubPort),
-          VIBETRIBE_WSL_DISTRO: "none",
-        },
-      },
+      { env },
     );
     children.push(child);
     let stderr = "";
@@ -242,7 +255,7 @@ describe("bundle at runtime", () => {
     const exit = new Promise<number | null>((r) => child.on("close", (code) => r(code)));
     const logText = (): string => {
       try {
-        return readFileSync(join(root, "vibetribe", "logs", "plugin.log"), "utf8");
+        return readFileSync(logPath, "utf8");
       } catch {
         return "";
       }
@@ -250,13 +263,24 @@ describe("bundle at runtime", () => {
     return { child, exit, hubPort, stderr: () => stderr, logText };
   }
 
-  it("starts: the hub listens and nothing complains about a dynamic require", async () => {
-    const p = await run(dir);
-    await until(() => p.logText().includes("hub listening"), 10_000, "hub listening");
-    p.child.kill();
-    expect(p.stderr()).not.toContain("Dynamic require");
-    expect(p.logText()).not.toContain("Dynamic require");
-  }, 20_000);
+  // on Linux the default platform; on a Mac both, each with its own data folder
+  const platformEnvs: Record<string, string>[] =
+    process.platform === "darwin"
+      ? [{ VIBETRIBE_PLATFORM: "mac" }, { VIBETRIBE_PLATFORM: "windows" }]
+      : [{}];
+
+  it.each(platformEnvs.map((e) => [e.VIBETRIBE_PLATFORM ?? "default", e] as const))(
+    "starts (%s platform): the hub listens, nothing complains about a dynamic require, no keychain",
+    async (_name, extraEnv) => {
+      const p = await run(dir, extraEnv);
+      await until(() => p.logText().includes("hub listening"), 10_000, "hub listening");
+      p.child.kill();
+      expect(p.stderr()).not.toContain("Dynamic require");
+      expect(p.logText()).not.toContain("Dynamic require");
+      expect(p.logText()).not.toMatch(/^\S+ keychain:/m);
+    },
+    20_000,
+  );
 
   it("exits non-zero and frees the hub port when the SDK connection fails during startup", async () => {
     const p = await run(dir);

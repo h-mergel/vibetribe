@@ -195,12 +195,30 @@ describe("Deck pipeline keys", () => {
     const mixed = run(true);
     const claude = (s: { id: string }[]) => s.filter((x) => !isPipe(x.id));
     expect(claude(mixed.sends)).toEqual(claude(base.sends));
-    expect(mixed.sends.filter((s) => isPipe(s.id))).toEqual([]);
+    // only the first image of each pipeline key: a key must never stay blank
+    expect(mixed.sends.filter((s) => isPipe(s.id)).map((s) => s.id)).toEqual(
+      expect.arrayContaining(["live", "p0", "p1", "p2"]),
+    );
+    expect(mixed.sends.filter((s) => isPipe(s.id))).toHaveLength(4);
     // once the sessions are seen, the pipeline keys get their frames
     const seen = sessions.map((s) => ({ ...s, state: "idle" as const, episodeSeen: true }));
     mixed.d.update(on(units, { sessions: seen }), [], T0 + 4_250);
     ticks(mixed, T0 + 4_250, T0 + 6_000);
     for (const id of ["live", "p0", "p1", "p2"]) expect(mixed.sentTo(id)).toBeGreaterThan(0);
+  });
+
+  it("a pipeline key shows GitLab coming on while Claude's keys use the whole budget", () => {
+    const sessions = [waiting("a", T0), waiting("b", T0)];
+    const h = deckHarness({ keys, max: 10 });
+    // at start the hub has no GitLab view yet: the keys say "GitLab off"
+    h.d.update(hubState({ sessions }), [], T0);
+    ticks(h, T0, T0 + 2_000);
+    expect(h.svgOf("live")).toContain("GitLab off");
+    h.d.update(on([old("u0")], { sessions }), [], T0 + 2_250);
+    // one low frame per second is left: the four keys follow one after another
+    ticks(h, T0 + 2_250, T0 + 7_250);
+    expect(h.svgOf("live")).not.toContain("GitLab off");
+    expect(h.svgOf("p0")).toContain("Failed");
   });
 
   it("breathing pipeline keys leave room for a burst of Claude state changes", () => {

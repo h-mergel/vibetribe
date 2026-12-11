@@ -22,6 +22,26 @@ describe("linking and view", () => {
     expect(store.view(2_000)[0]).toMatchObject({ badge: "WSL", title: "atlas", pid: 4242 });
   });
 
+  it("sessions of this Mac show MAC, and a hook event joins the snapshot's record", () => {
+    const store = new SessionStore();
+    store.applySnapshot({
+      host: "mac",
+      hostKind: "mac",
+      at: 1_000,
+      sessions: [file({ sessionId: "c1", cwd: "/Users/h/atlas" })],
+    });
+    store.apply(
+      ev(
+        { type: "prompt_submit", at: 2_000, auto: false },
+        { host: "mac", sessionId: "c1" },
+        "mac",
+      ),
+    );
+    const views = store.view(2_000);
+    expect(views).toHaveLength(1);
+    expect(views[0]).toMatchObject({ id: "mac/c1", badge: "MAC", state: "working" });
+  });
+
   it("keeps the hook cwd of a session first seen through a non-SessionStart hook", () => {
     const store = new SessionStore();
     store.apply(ev({ type: "prompt_submit", at: 1_000, auto: false, cwd: "/home/h/atlas" }));

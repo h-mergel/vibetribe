@@ -184,7 +184,7 @@ Branch-Namen und Pfade werden URL-kodiert; Projekte werden intern nur über die 
   - Neue `DeckCommand`s, z. B. `open_pipeline` und `pipeline_seen`.
   - Zuordnung der Pipeline-Tasten: `SlotTable` (`packages/core/src/slots.ts`) ist auf `SessionView`, Pins und Reservierungen zugeschnitten. Gebaut wird eine zweite, einfachere Tabelle (Einheit behält Taste, Dringlichkeit füllt freie Tasten), kein Umbau der Session-Tabelle. **[Claude, nach Review]**
   - `Deck` (heute rund 300 Zeilen) wird nicht weiter aufgebläht; die Pipeline-Logik kommt in eigene Dateien.
-  - **Bildbudget:** Das Budget von 10 Bildern pro Sekunde (core `planFrames`) gibt Claude-Tasten Vorrang. Pipeline-Tasten atmen nur mit dem Rest und fallen bei Knappheit zuerst auf feste Bilder zurück (Anti-Ziel 1).
+  - **Bildbudget:** Das Budget von 10 Bildern pro Sekunde (core `planFrames`) gibt Claude-Tasten Vorrang. Pipeline-Tasten atmen nur mit dem Rest und fallen bei Knappheit zuerst auf feste Bilder zurück (Anti-Ziel 1). Neuer Inhalt einer Pipeline-Taste (erstes Bild, GitLab an/aus, neue Einheit) geht trotzdem raus, nach Claudes Zustands- und Atembildern: eine Taste bleibt nie leer oder veraltet, nur ihr Atmen wird gedrosselt.
 - **Renderer:** neue Kacheln für Pipeline-Live-Taste und Pipeline-Taste im Paket `render`, beide Varianten, Beispiele in `scripts/samples.ts`, Messung mit `pnpm tiles:measure`, Status-Kachel mit fünfter Zeile. Danach das Claude-Design-System neu bauen.
 - **Debug-Seite:** Abschnitt „GitLab“ mit Einheiten, letztem Durchgang, Fehlern, Takt; nie Token, Header oder vollständige Antworten.
 - **Drift:** `pnpm drift` prüft, ob die eingestellte Instanz die genutzten Endpunkte kennt (ohne Token-Inhalt im Log).

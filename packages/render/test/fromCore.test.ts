@@ -9,6 +9,7 @@ const base: SessionView = {
   id: "wsl:Ubuntu/s1",
   key: { host: "wsl:Ubuntu", sessionId: "s1" },
   hostKind: "wsl",
+  agent: "claude",
   badge: "WSL",
   title: "Mobile Entwicklung Northwind",
   cwd: "/home/h2k/dev/projects/acme",

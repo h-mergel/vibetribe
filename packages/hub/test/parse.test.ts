@@ -86,8 +86,18 @@ describe("parseSessionFile", () => {
     ["exponent form", 1e21],
     ["number above MAX_SAFE_INTEGER", 2 ** 53],
     ["non-digit string", "12ab"],
+    ["localized lstart", "So.  6 Dez. 18:48:07 2026"],
+    ["lstart with a single space before the day", "Sun Dec 6 18:48:07 2026"],
+    ["text", "abc"],
   ])("rejects procStart: %s", (_n, procStart) => {
     expect(parseSessionFile(JSON.stringify({ ...desktopFile, procStart }))?.procStart).toBeNull();
+  });
+
+  it("keeps a macOS lstart string", () => {
+    const f = parseSessionFile(
+      JSON.stringify({ ...desktopFile, procStart: "Sun Dec  6 18:48:07 2026" }),
+    );
+    expect(f?.procStart).toBe("Sun Dec  6 18:48:07 2026");
   });
 
   it("keeps a precise string FILETIME without loss", () => {

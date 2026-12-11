@@ -210,6 +210,41 @@ exec /bin/mv "$@"
     expect(read(join(`${dest}.old`, "manifest.json"))).toBe("old-manifest");
   });
 
+  it("on a Mac: copies the plugin into the Mac plugin folder and says how to restart", () => {
+    const mac = join(root, "mac", "Plugins");
+    mkdirSync(mac, { recursive: true });
+    write(join(mac, `${UUID}.sdPlugin`, "logs", "sdk.log"), "keep me");
+    const { code, out } = deploy({
+      VIBETRIBE_DEPLOY_APPDATA_WIN: "",
+      VIBETRIBE_DEPLOY_PLUGINS_MAC: mac,
+    });
+    expect(code).toBe(0);
+    const target = join(mac, `${UUID}.sdPlugin`);
+    expect(read(join(target, "bin", "plugin.js"))).toBe("new-plugin");
+    expect(read(join(target, "imgs", "a.png"))).toBe("new-img");
+    expect(read(join(target, "ui", "slot.html"))).toBe("new-ui");
+    expect(read(join(target, "profiles", "VibeTribe.streamDeckProfile"))).toBe("new-profile");
+    expect(read(join(target, "manifest.json"))).toBe("new-manifest");
+    expect(read(join(target, "logs", "sdk.log"))).toBe("keep me");
+    expect(readdirSync(mac)).toEqual([`${UUID}.sdPlugin`]);
+    expect(out).toContain(`deployed to ${target}`);
+    expect(out).toContain(`osascript -e 'quit app "Elgato Stream Deck"'`);
+    expect(out).toContain("Dock");
+    expect(existsSync(join(root, "cmd.log"))).toBe(false);
+    expect(existsSync(join(root, "fakec"))).toBe(false);
+  });
+
+  it("on a Mac: refuses when the plugin folder does not exist", () => {
+    const mac = join(root, "mac", "Plugins");
+    const { code, out } = deploy({
+      VIBETRIBE_DEPLOY_APPDATA_WIN: "",
+      VIBETRIBE_DEPLOY_PLUGINS_MAC: mac,
+    });
+    expect(code).toBe(1);
+    expect(out).toContain("Stream Deck not installed?");
+    expect(existsSync(mac)).toBe(false);
+  });
+
   it("refuses when Stream Deck is not installed and creates nothing", () => {
     const { code, out } = deploy();
     expect(code).toBe(1);
@@ -246,13 +281,16 @@ exec /bin/mv "$@"
     expect(existsSync(dest)).toBe(false);
   });
 
-  it("without cmd.exe (and no override) says so instead of failing silently", () => {
-    // a PATH without the Windows entries WSL appends: no cmd.exe
-    const res = spawnSync("bash", [script], {
-      encoding: "utf8",
-      env: { PATH: "/usr/bin:/bin", HOME: root, VIBETRIBE_DEPLOY_SRC: src },
-    });
-    expect(res.status).toBe(1);
-    expect(res.stderr).toMatch(/cmd\.exe not found/);
-  });
+  it.skipIf(process.platform === "darwin")(
+    "without cmd.exe (and no override) says so instead of failing silently",
+    () => {
+      // a PATH without the Windows entries WSL appends: no cmd.exe
+      const res = spawnSync("bash", [script], {
+        encoding: "utf8",
+        env: { PATH: "/usr/bin:/bin", HOME: root, VIBETRIBE_DEPLOY_SRC: src },
+      });
+      expect(res.status).toBe(1);
+      expect(res.stderr).toMatch(/cmd\.exe not found/);
+    },
+  );
 });

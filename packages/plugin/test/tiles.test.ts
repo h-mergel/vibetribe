@@ -15,14 +15,12 @@ import type { PipelineTile } from "@vibetribe/render";
 import { describe, expect, it } from "vitest";
 import { contentSignature } from "../src/deck/frame";
 import type { KeyPlacement } from "../src/deck/keys";
+import { homeHealth, statusAlert, statusTile } from "../src/deck/status";
 import {
-  homeHealth,
   inboxView,
   pipelinesBlocked,
   pipelinesTile,
   pipelineTile,
-  statusAlert,
-  statusTile,
   type TileContext,
   tileFor,
 } from "../src/deck/tiles";
@@ -121,6 +119,52 @@ describe("statusTile", () => {
     expect(worstOf(missing, stale)).toBe("missing");
     expect(worstOf(ok, stale)).toBe("stale");
     expect(worstOf(stale, ok)).toBe("stale");
+  });
+
+  it("on a Mac the rows are MAC, REM, LIM: no WIN and no WSL row", () => {
+    const state = hubState({
+      sources: {
+        "sessions:mac": ok,
+        "sessions:remote": ok,
+        usage: stale,
+        "sessions:win": missing,
+        "sessions:wsl:Ubuntu": missing,
+      },
+    });
+    expect(statusTile(state, false, "mac").rows).toEqual([
+      { source: "MAC", health: "ok" },
+      { source: "REM", health: "ok" },
+      { source: "LIM", health: "stale" },
+    ]);
+    expect(statusTile(state, true, "mac")).toMatchObject({ expanded: true });
+    // Windows (the default) knows no MAC row
+    expect(statusTile(state).rows.map((r) => r.source)).toEqual(["WIN", "WSL", "REM", "LIM"]);
+    expect(statusTile(state, false, "windows")).toEqual(statusTile(state));
+  });
+
+  it("on a Mac the home health reads only the Mac rows", () => {
+    const state = hubState({
+      sources: { "sessions:mac": ok, "sessions:remote": ok, usage: ok, "sessions:win": missing },
+    });
+    expect(homeHealth(state, "mac")).toBe("ok");
+    expect(homeHealth(state)).toBe("missing");
+    expect(homeHealth(hubState({ sources: { "sessions:mac": stale } }), "mac")).toBe("stale");
+  });
+
+  it("tileFor takes the platform from the context for the status and home keys", () => {
+    const state = hubState({
+      sources: { "sessions:mac": missing, "sessions:remote": ok, usage: ok },
+    });
+    const mac = ctx({ platform: "mac", expanded: new Set(["status"]) });
+    expect(tileFor(key("status"), -1, state, mac)).toMatchObject({
+      rows: [
+        { source: "MAC", health: "missing" },
+        { source: "REM", health: "ok" },
+        { source: "LIM", health: "ok" },
+      ],
+    });
+    expect(tileFor(key("home"), -1, state, mac)).toMatchObject({ health: "missing" });
+    expect(tileFor(key("home"), -1, state, ctx())).toMatchObject({ health: "ok" });
   });
 
   it("turns ingress errors into short alerts; a taken port outranks a missing token", () => {
@@ -477,6 +521,26 @@ describe("GitLab tiles", () => {
     expect(homeHealth(down)).toBe("ok");
     expect(tileFor(key("home"), -1, down, c())).toMatchObject({ health: "ok" });
     expect(statusTile(on()).rows.at(-1)).toEqual({ source: "CI", health: "ok" });
+  });
+
+  it("on a Mac the CI row is the fourth and still never frames the Claude live key", () => {
+    const mac = hubState({
+      now: NOW,
+      sources: {
+        "sessions:mac": ok,
+        "sessions:remote": ok,
+        usage: ok,
+        [GITLAB_SOURCE]: { health: "missing", lastAt: null, error: GITLAB_TOKEN_REJECTED },
+      },
+      gitlab: gitlab(),
+    });
+    expect(statusTile(mac, false, "mac").rows).toEqual([
+      { source: "MAC", health: "ok" },
+      { source: "REM", health: "ok" },
+      { source: "LIM", health: "ok" },
+      { source: "CI", health: "missing" },
+    ]);
+    expect(homeHealth(mac, "mac")).toBe("ok");
   });
 
   it("GitLab health: a token problem is down, old data or a token about to expire is stale", () => {

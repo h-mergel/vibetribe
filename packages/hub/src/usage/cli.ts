@@ -1,5 +1,7 @@
 import { execFileSync, type SpawnOptions, spawn } from "node:child_process";
+import { accessSync, constants } from "node:fs";
 import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import type { RunCommand } from "./refresh";
 
 /** First real executable from `where.exe claude` output; .cmd shims cannot run without a shell. */
@@ -40,6 +42,32 @@ export function findClaudeExe(): string | null {
   } catch {
     return null;
   }
+}
+
+const isExecutableFile = (path: string): boolean => {
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * `claude` on a Mac: GUI processes get no shell PATH, so only the known install places count, the
+ * standard installer's first. Synchronous and quick (no shell, no child process).
+ */
+export function findClaudeMac(
+  home: string,
+  isExecutable: (path: string) => boolean = isExecutableFile,
+): string | null {
+  const candidates = [
+    join(home, ".local", "bin", "claude"),
+    join(home, ".claude", "local", "claude"),
+    "/opt/homebrew/bin/claude",
+    "/usr/local/bin/claude",
+  ];
+  return candidates.find((path) => isExecutable(path)) ?? null;
 }
 
 /**

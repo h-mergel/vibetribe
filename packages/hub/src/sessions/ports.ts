@@ -88,6 +88,65 @@ export async function windowsCreationTimes(
   );
 }
 
+export type ExecEnv = (file: string, args: string[], env: NodeJS.ProcessEnv) => Promise<string>;
+
+/** `child_process.execFile` as `execWithEnv` uses it. */
+export type ExecFileUtf8 = (
+  file: string,
+  args: string[],
+  options: { encoding: "utf8"; env: NodeJS.ProcessEnv; timeout: number },
+  callback: (err: Error | null, stdout: string, stderr: string) => void,
+) => unknown;
+
+/**
+ * Runs a macOS tool with the given environment, no shell, 15 s timeout, stdout as UTF-8. A
+ * rejection carries the process's `stdout` and `stderr`, like `util.promisify(execFile)`.
+ */
+export const execWithEnv =
+  (run: ExecFileUtf8 = execFile): ExecEnv =>
+  (file, args, env) =>
+    new Promise((resolve, reject) =>
+      run(file, args, { encoding: "utf8", env, timeout: 15_000 }, (err, stdout, stderr) =>
+        err ? reject(Object.assign(err, { stdout, stderr })) : resolve(stdout),
+      ),
+    );
+
+/** `ps -p` exits with 1 and prints nothing when none of the pids exists. */
+const isNoSuchPids = (err: unknown): boolean => {
+  const e = err as { code?: unknown; stdout?: unknown; stderr?: unknown } | null;
+  return e?.code === 1 && e.stdout === "" && (e.stderr ?? "") === "";
+};
+
+/**
+ * Start times of the given pids as `ps` prints them in the C locale and UTC, which is the exact
+ * text Claude Code writes as `procStart` on macOS. A pid without a row is missing from the map;
+ * none of them existing is an empty map, any other failure of `ps` rejects.
+ */
+export async function macStartTimes(
+  pids: number[],
+  exec: ExecEnv = execWithEnv(),
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  if (pids.length === 0) return out;
+  let text: string;
+  try {
+    text = await exec("/bin/ps", ["-o", "pid=,lstart=", "-p", pids.map(Math.trunc).join(",")], {
+      ...env,
+      LC_ALL: "C",
+      TZ: "UTC",
+    });
+  } catch (err) {
+    if (isNoSuchPids(err)) return out;
+    throw err;
+  }
+  for (const line of text.split("\n")) {
+    const m = /^\s*(\d+)\s+(.+?)\s*$/.exec(line);
+    if (m?.[1] && m[2]) out.set(Number(m[1]), m[2]);
+  }
+  return out;
+}
+
 /** Output of `wsl.exe -l --running --quiet`, decoded (`decodeWslOutput`). */
 export function parseRunningDistros(text: string): string[] {
   return text

@@ -1,9 +1,9 @@
 /**
- * `pnpm drift` (in WSL): checks, read-only and without spending tokens, whether the undocumented
- * interfaces VibeTribe relies on still look the way the code expects. One line per assumption
- * (`ok`, `changed: …`, `skipped: …`), exit code 1 on drift. Never prints titles, ids, contents
- * or tokens; the GitLab part runs only when GitLab is on. Run it after updates of Claude Desktop,
- * Claude Code, Windows or WSL.
+ * `pnpm drift` (in WSL, or natively on a Mac): checks, read-only and without spending tokens,
+ * whether the undocumented interfaces VibeTribe relies on still look the way the code expects. One
+ * line per assumption (`ok`, `changed: …`, `skipped: …`), exit code 1 on drift. Never prints
+ * titles, ids, contents or tokens; the GitLab part runs only when GitLab is on. Run it after
+ * updates of Claude Desktop, Claude Code, Windows, WSL or macOS.
  */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -26,16 +26,19 @@ import {
   hasDrift,
   linuxStartTime,
   nodeDirPort,
+  type Platform,
   type ProcessCheck,
   parseExcludedRanges,
   parsePortRange,
   pickCredentials,
+  platformOf,
   readDesktopPins,
   roamingDirOf,
 } from "@vibetribe/hub";
 import { DEFAULT_PORT } from "@vibetribe/protocol";
 import { execText } from "../../reporter/src/setup/detect";
 import { gitlabDrift, readGitlabSettings } from "./gitlab-drift";
+import { macDrift, macDriftPorts } from "./mac-side";
 import {
   checkPluginFolder,
   checkWindowsSessions,
@@ -57,7 +60,8 @@ const wslProcesses: ProcessCheck = async (pids) => {
   return out;
 };
 
-async function main(): Promise<CheckResult[]> {
+/** The Windows side as WSL sees it, plus WSL's own sessions and ports. */
+async function windowsDrift(): Promise<CheckResult[]> {
   const win = windowsHome();
   const now = Date.now();
   const dirs = desktopDirs({}, win);
@@ -98,8 +102,21 @@ async function main(): Promise<CheckResult[]> {
   return results;
 }
 
+export interface DriftChecks {
+  windows: () => Promise<CheckResult[]>;
+  mac: () => Promise<CheckResult[]>;
+}
+
+/** The checks of one platform; the other's are never started. */
+export function driftChecks(
+  platform: Platform,
+  deps: DriftChecks = { windows: windowsDrift, mac: () => macDrift(macDriftPorts()) },
+): Promise<CheckResult[]> {
+  return platform === "mac" ? deps.mac() : deps.windows();
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  main().then(
+  driftChecks(platformOf(process.platform, process.env).platform).then(
     (results) => {
       for (const r of results) process.stdout.write(`${formatResult(r)}\n`);
       process.exitCode = hasDrift(results) ? 1 : 0;

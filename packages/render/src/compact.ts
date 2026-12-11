@@ -14,11 +14,14 @@ import {
   jobsWord,
   LEVEL_COLOR,
   limit,
+  origin,
+  originWidth,
   overflowPill,
   pillWidth,
   segments,
   frame as sharedFrame,
 } from "./shared";
+import { statusRowYs } from "./status-layout";
 import { escapeXml, n, svgDoc, text } from "./svg";
 import { C, HEALTH, S, SAFE, STATES, STROKE, TINT } from "./theme";
 
@@ -75,9 +78,9 @@ export function slot(m: SlotTile): string {
   out += text("vt-title-1", 10, 64, tw.lines[0] ?? "", tw.size, 400, titleCol);
 
   /* footer: origin badge right, meta left */
-  const { badge } = m;
-  out += text("vt-badge", SAFE.max, 127, badge, S.meta, 700, C.muted, "end");
-  const footMax = 124 - textWidth(badge, S.meta, 700) - 8;
+  // the box of an opencode badge ends where the text of a Claude badge does
+  out += origin(m, m.agent === "opencode" ? SAFE.max - 3 : SAFE.max, 127);
+  const footMax = 124 - originWidth(m) - 8;
   let detail = m.detail ? detailLabel(m.detail) : "";
   let footer = "";
   if (m.flash) footer = text("vt-jump", 10, 127, FLASH_TEXT[m.flash], S.meta, 400, C.ink);
@@ -194,16 +197,9 @@ export function extra(m: ExtraTile): string {
 export function status(m: StatusTile): string {
   let out = "";
   if (m.alert) out += frame("thick", C.error, 1);
-  // a fifth row (CI, only while GitLab is on) tightens the rows; with the alert also the glyphs
-  const five = m.rows.length > 4;
-  const ys = m.alert
-    ? five
-      ? [26, 46, 66, 86, 106]
-      : [30, 54, 78, 102]
-    : five
-      ? [29, 52, 75, 98, 121]
-      : [33, 60, 87, 114];
-  const gs = five && m.alert ? 18 : 20;
+  const ys = statusRowYs("compact", m.rows.length, !!m.alert);
+  // five rows with the alert also shrink the glyphs
+  const gs = m.rows.length > 4 && m.alert ? 18 : 20;
   m.rows.slice(0, 5).forEach((r, i) => {
     const h = HEALTH[r.health];
     const y = ys[i] ?? 0;

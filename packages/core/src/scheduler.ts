@@ -1,6 +1,7 @@
 /**
  * Lower sends first. Pipeline keys (GitLab) always use `pipeline`, breathing included: they get
- * only what Claude's frames leave (spec §9 Bildbudget).
+ * only what Claude's frames leave (spec §9 Bildbudget). New content on a pipeline key is sent as
+ * `clock` by the Deck, so it is not held back by the pipeline cap.
  */
 export const FRAME_PRIORITY = { state: 0, breathe: 1, clock: 2, working: 3, pipeline: 4 } as const;
 export type FramePriority = (typeof FRAME_PRIORITY)[keyof typeof FRAME_PRIORITY];

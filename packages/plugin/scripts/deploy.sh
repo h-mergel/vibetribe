@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Copies the built plugin from the WSL repo into the Windows Stream Deck plugin folder. A junction
-# cannot point at \\wsl.localhost, so the plugin is copied, not linked. Run from WSL after
-# `pnpm plugin:build`; afterwards Stream Deck must be quit completely and started again
-# (streamdeck://plugins/restart only works in developer mode).
+# Copies the built plugin into Stream Deck's plugin folder: from the WSL repo into the Windows one
+# (a junction cannot point at \\wsl.localhost, so the plugin is copied, not linked), or on a Mac
+# into ~/Library/Application Support/com.elgato.StreamDeck/Plugins. Run after `pnpm plugin:build`;
+# afterwards Stream Deck must be quit completely and started again (streamdeck://plugins/restart
+# only works in developer mode).
 #
 # The new version is staged next to the target ($DEST.new) and swapped in with renames; the old
 # files are only deleted after every new file is in place, and are put back if a step fails.
@@ -10,6 +11,7 @@
 #
 # Test seams (the tests never touch the real %APPDATA%):
 #   VIBETRIBE_DEPLOY_APPDATA_WIN  Windows path used instead of asking cmd.exe for %APPDATA%
+#   VIBETRIBE_DEPLOY_PLUGINS_MAC  Mac plugin folder used instead of the one under ~/Library
 #   VIBETRIBE_DEPLOY_SRC          plugin folder to deploy instead of ../dev.h2k.vibetribe.sdPlugin
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -28,21 +30,35 @@ die() {
 [ -d "$SRC/ui" ] || die "$SRC/ui missing"
 [ -f "$SRC/manifest.json" ] || die "$SRC/manifest.json missing"
 
+# Stream Deck's plugin folder on Windows, found from WSL through %APPDATA%
+windows_plugins() {
+  local appdata_win
+  if [ -n "${VIBETRIBE_DEPLOY_APPDATA_WIN:-}" ]; then
+    appdata_win=$VIBETRIBE_DEPLOY_APPDATA_WIN
+  else
+    command -v cmd.exe >/dev/null 2>&1 || die "cmd.exe not found - run this from WSL with Windows interop enabled"
+    [ -d /mnt/c ] || die "/mnt/c is not mounted - cannot reach the Windows side"
+    # cmd.exe refuses a WSL cwd; ask it from a Windows path
+    appdata_win=$( (cd /mnt/c && cmd.exe /c 'echo %APPDATA%' 2>/dev/null) | tr -d '\r' || true)
+  fi
+  case $appdata_win in
+    *$'\n'*) die "%APPDATA% is not a single line: refusing to deploy" ;;
+    *..*) die "%APPDATA% contains '..': $appdata_win" ;;
+  esac
+  [[ $appdata_win =~ ^[A-Za-z]:\\ ]] || die "%APPDATA% is not an absolute Windows path (got: '$appdata_win')"
+  command -v wslpath >/dev/null 2>&1 || die "wslpath not found - run this from WSL"
+  PLUGINS="$(wslpath -u "$appdata_win")/Elgato/StreamDeck/Plugins"
+  RESTART="Quit Stream Deck completely and start it again so the plugin reloads"
+}
+
 if [ -n "${VIBETRIBE_DEPLOY_APPDATA_WIN:-}" ]; then
-  APPDATA_WIN=$VIBETRIBE_DEPLOY_APPDATA_WIN
+  windows_plugins
+elif [ -n "${VIBETRIBE_DEPLOY_PLUGINS_MAC:-}" ] || [ "$(uname)" = Darwin ]; then
+  PLUGINS=${VIBETRIBE_DEPLOY_PLUGINS_MAC:-$HOME/Library/Application Support/com.elgato.StreamDeck/Plugins}
+  RESTART="Quit Stream Deck completely (osascript -e 'quit app \"Elgato Stream Deck\"') and start it again from the Dock so the plugin reloads"
 else
-  command -v cmd.exe >/dev/null 2>&1 || die "cmd.exe not found - run this from WSL with Windows interop enabled"
-  [ -d /mnt/c ] || die "/mnt/c is not mounted - cannot reach the Windows side"
-  # cmd.exe refuses a WSL cwd; ask it from a Windows path
-  APPDATA_WIN=$( (cd /mnt/c && cmd.exe /c 'echo %APPDATA%' 2>/dev/null) | tr -d '\r' || true)
+  windows_plugins
 fi
-case $APPDATA_WIN in
-  *$'\n'*) die "%APPDATA% is not a single line: refusing to deploy" ;;
-  *..*) die "%APPDATA% contains '..': $APPDATA_WIN" ;;
-esac
-[[ $APPDATA_WIN =~ ^[A-Za-z]:\\ ]] || die "%APPDATA% is not an absolute Windows path (got: '$APPDATA_WIN')"
-command -v wslpath >/dev/null 2>&1 || die "wslpath not found - run this from WSL"
-PLUGINS="$(wslpath -u "$APPDATA_WIN")/Elgato/StreamDeck/Plugins"
 [ -d "$PLUGINS" ] || die "$PLUGINS does not exist - Stream Deck not installed?"
 
 DEST="$PLUGINS/$UUID.sdPlugin"
@@ -123,4 +139,4 @@ KEEP_OLD=0
 cleanup
 
 echo "deployed to $DEST"
-echo "Quit Stream Deck completely and start it again so the plugin reloads"
+echo "$RESTART"

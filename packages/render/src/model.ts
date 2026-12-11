@@ -1,4 +1,4 @@
-import type { Badge, LimitLevel, SessionState } from "@vibetribe/core";
+import type { Agent, Badge, LimitLevel, SessionState } from "@vibetribe/core";
 
 /**
  * Tile models of the Claude Design handoff (design-system/components/index.d.ts). Optional fields
@@ -9,8 +9,8 @@ import type { Badge, LimitLevel, SessionState } from "@vibetribe/core";
 export type KeyFlash = "jumping" | "no_target";
 
 /**
- * Origin values of the handoff (`APP`, `WIN`, `WSL`, `REM`, `?`). Core produces only WIN, WSL and
- * REM; `APP` and `?` remain because the reference samples are fixed data.
+ * Origin values of the handoff (`APP`, `WIN`, `WSL`, `REM`, `?`) plus `MAC`. Core produces only
+ * WIN, WSL, MAC and REM; `APP` and `?` remain because the reference samples are fixed data.
  */
 export type OriginBadge = Badge | "APP" | "?";
 
@@ -20,6 +20,8 @@ export interface SlotTile {
   title: string;
   state: SessionState;
   badge: OriginBadge;
+  /** opencode's badge stands in a box; absent = claude. */
+  agent?: Agent;
   /** Seconds waited ("42 s", "3 min", "1:05 h", "12 h"); shown for the four waiting states. */
   wait?: number | null;
   /** Tool, "Subagent", "Kompaktiert", error kind or job split; shown whole or not at all. */
@@ -94,7 +96,7 @@ export interface ExtraTile {
 export type SourceHealth = "ok" | "stale" | "missing" | "off";
 
 export interface StatusRow {
-  /** "WIN", "WSL", "REM", "LIM", and "CI" while GitLab is on */
+  /** "WIN", "WSL" (Windows) or "MAC" (Mac), "REM", "LIM", and "CI" while GitLab is on */
   source: string;
   health: SourceHealth;
 }

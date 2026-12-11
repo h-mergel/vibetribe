@@ -19,9 +19,10 @@ import {
 } from "@vibetribe/hub";
 import { DEFAULT_PORT } from "@vibetribe/protocol";
 import type { Variant } from "@vibetribe/render";
-import { parseMaxFrames, parseVariant, type RunningVibeTribe, startVibeTribe } from "./compose";
+import { type RunningVibeTribe, startVibeTribe } from "./compose";
 import { defaultMk2Layout } from "./deck/keys";
 import type { PressKind } from "./deck/press";
+import { parseMaxFrames, parseVariant } from "./env";
 import { createLoggingOpener } from "./jump/opener";
 import { MemorySurface } from "./memory-surface";
 

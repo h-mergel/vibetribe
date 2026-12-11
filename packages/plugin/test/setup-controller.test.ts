@@ -2,7 +2,7 @@ import { Hub, SETUP_SOURCE } from "@vibetribe/hub";
 import type { SetupState } from "@vibetribe/reporter/setup";
 import { describe, expect, it } from "vitest";
 import { requestOf, SetupController, type SetupView } from "../src/setup/controller";
-import type { SetupResult } from "../src/setup/windows";
+import type { SetupResult } from "../src/setup/host";
 import type { WslMode } from "../src/setup/wsl";
 
 /** Lets the background lookup of WSL finish. */
@@ -27,7 +27,7 @@ function controller(
   const hub = new Hub();
   let releaseWsl: (r: SetupResult) => void = () => {};
   const c = new SetupController({
-    windows: {
+    host: {
       state: () => {
         if (unreadable) throw new Error("EACCES");
         return state;
@@ -88,7 +88,7 @@ describe("SetupController", () => {
     c.refresh();
     expect(hub.state(5).sources[SETUP_SOURCE]?.error).toBe("Claude Code hooks not set up");
     expect(views.at(-1)).toEqual({
-      windows: "missing",
+      host: "missing",
       wsl: null,
       wslState: null,
       busy: false,
@@ -96,7 +96,7 @@ describe("SetupController", () => {
     });
     await settle();
     expect(views.at(-1)).toEqual({
-      windows: "missing",
+      host: "missing",
       wsl: "Debian",
       wslState: null,
       busy: false,
@@ -198,7 +198,7 @@ describe("SetupController", () => {
     await settle();
     await c.handle({ setup: "install" });
     expect(views.at(-1)).toEqual({
-      windows: "installed",
+      host: "installed",
       wsl: "Debian",
       wslState: null,
       busy: false,
@@ -206,7 +206,7 @@ describe("SetupController", () => {
     });
     await c.handle({ setup: "remove" });
     expect(calls).toEqual(["install", "uninstall"]);
-    expect(views.at(-1)?.windows).toBe("missing");
+    expect(views.at(-1)?.host).toBe("missing");
   });
 
   it("sets up WSL only after Windows, and ignores clicks while a step runs", async () => {
@@ -249,10 +249,10 @@ describe("SetupController", () => {
   it("counts a state that cannot be read as missing", () => {
     const { c, views, hub, breakState } = controller({ state: "installed" });
     c.refresh();
-    expect(views.at(-1)?.windows).toBe("installed");
+    expect(views.at(-1)?.host).toBe("installed");
     breakState();
     c.refresh();
-    expect(views.at(-1)?.windows).toBe("missing");
+    expect(views.at(-1)?.host).toBe("missing");
     expect(hub.state(5).sources[SETUP_SOURCE]?.error).toBe("Claude Code hooks not set up");
   });
 });

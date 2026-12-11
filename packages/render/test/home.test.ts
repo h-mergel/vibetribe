@@ -15,6 +15,7 @@ const session = (
   id,
   key: { host: "win", sessionId: id },
   hostKind: "windows",
+  agent: "claude",
   badge: "WIN",
   title: id,
   cwd: `/x/${id}`,
