@@ -419,6 +419,10 @@ Work is test-driven with Conventional Commits; `pnpm check` must pass before eve
 
 VibeTribe is free and open source. If it helps you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/h2kdev). Tips are voluntary and unlock nothing extra.
 
+<p align="center">
+  <a href="https://ko-fi.com/h2kdev"><img src="https://storage.ko-fi.com/cdn/kofi6.png?v=6" alt="Buy me a coffee on Ko-fi" height="56"></a>
+</p>
+
 ## Acknowledgements
 
 Designed and built together with [Claude Code](https://claude.com/claude-code).
