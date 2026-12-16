@@ -14,6 +14,7 @@
   <img alt="Stream Deck SDK v3, app 7.1+" src="https://img.shields.io/badge/Stream%20Deck-SDK%20v3%20·%207.1%2B-A9B2BF?style=flat-square&labelColor=0E1116">
   <img alt="Node.js 24+" src="https://img.shields.io/badge/node-%E2%89%A524-30D6A4?style=flat-square&labelColor=0E1116">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-C3CDDA?style=flat-square&labelColor=0E1116">
+  <a href="https://ko-fi.com/h2kdev"><img alt="Buy me a coffee on Ko-fi" src="https://img.shields.io/badge/Ko--fi-buy%20me%20a%20coffee-FF5E5B?style=flat-square&labelColor=0E1116&logo=kofi&logoColor=white"></a>
 </p>
 
 ---
@@ -413,6 +414,10 @@ Work is test-driven with Conventional Commits; `pnpm check` must pass before eve
 </p>
 
 <p align="center"><sub>Ancient technology. Still the best way to know who needs you.</sub></p>
+
+## Support the project
+
+VibeTribe is free and open source. If it helps you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/h2kdev). Tips are voluntary and unlock nothing extra.
 
 ## Acknowledgements
 
