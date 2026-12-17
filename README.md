@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/h-mergel/vibetribe/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/h-mergel/vibetribe/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://marketplace.elgato.com/product/vibetribe-823b820e-a42b-4b75-8c65-a1045c7053ec"><img alt="Elgato Marketplace: version 1.2, free" src="https://img.shields.io/badge/Elgato%20Marketplace-1.2%20·%20free-FFB524?style=flat-square&labelColor=0E1116"></a>
+  <a href="https://marketplace.elgato.com/product/vibetribe-823b820e-a42b-4b75-8c65-a1045c7053ec"><img alt="Elgato Marketplace: version 1.3, free" src="https://img.shields.io/badge/Elgato%20Marketplace-1.3%20·%20free-FFB524?style=flat-square&labelColor=0E1116"></a>
   <img alt="Platform: Windows 10+ with optional WSL2, macOS 13+" src="https://img.shields.io/badge/Windows%2010%2B%20·%20WSL2-macOS%2013%2B-3D8EF5?style=flat-square&labelColor=0E1116">
   <img alt="Stream Deck SDK v3, app 7.1+" src="https://img.shields.io/badge/Stream%20Deck-SDK%20v3%20·%207.1%2B-A9B2BF?style=flat-square&labelColor=0E1116">
   <img alt="Node.js 24+" src="https://img.shields.io/badge/node-%E2%89%A524-30D6A4?style=flat-square&labelColor=0E1116">
@@ -200,7 +200,7 @@ Architecture: ports & adapters, dependencies point inward only (`plugin → rend
 
 ## Install from the Marketplace
 
-1. Install [VibeTribe from the Elgato Marketplace](https://marketplace.elgato.com/product/vibetribe-823b820e-a42b-4b75-8c65-a1045c7053ec) (free), or open the **Marketplace** in the Stream Deck app and search for **VibeTribe**. The Marketplace has version 1.2 for Windows and macOS. [opencode](#opencode-optional) comes with the next version, 1.3, which is in Elgato's review; until it is out, install [from source](#install-from-source) to use it.
+1. Install [VibeTribe from the Elgato Marketplace](https://marketplace.elgato.com/product/vibetribe-823b820e-a42b-4b75-8c65-a1045c7053ec) (free), or open the **Marketplace** in the Stream Deck app and search for **VibeTribe**. A new version can take some days to pass Elgato's review; until then, install [from source](#install-from-source) to use it.
 2. Drag the action **VibeTribe** from the category of the same name onto your main screen. A press opens the ready-made profile with all the keys, so you don't have to place them one by one. The app may ask you to confirm the profile on that first press. Prefer your own layout? Drag Status, Inbox, 5h, Week, Extra and as many Session slots as you like instead (see [Layout and keys](#layout-and-keys)).
 3. Click the VibeTribe key in the Stream Deck app. Under **Claude Code hooks**, click **Set up hooks**. Until you do, the status key shows `Setup`. On a Mac this is the only step: there is no WSL section.
 4. Sessions in WSL (Windows only)? Click **Set up in WSL** in the same place (it appears once VibeTribe has found your default WSL distribution). It needs Node.js 20 or later inside WSL; if it is missing or too old, the settings say so.
@@ -385,13 +385,13 @@ Hold the status key to open the debug page at `http://127.0.0.1:<port>/debug` (t
 ## Roadmap
 
 - [x] Release package via `pnpm plugin:pack` (`streamdeck pack`)
-- [x] [Stream Deck Marketplace listing](https://marketplace.elgato.com/product/vibetribe-823b820e-a42b-4b75-8c65-a1045c7053ec) (1.0.1, 1.1, 1.2)
+- [x] [Stream Deck Marketplace listing](https://marketplace.elgato.com/product/vibetribe-823b820e-a42b-4b75-8c65-a1045c7053ec) (1.0.1, 1.1, 1.2, 1.3)
 - [x] GitLab pipelines (optional) and the API Credits key
 - [x] Marketplace release 1.1 with both
 - [x] macOS as a second platform, with its own Stream Deck
 - [x] Marketplace release 1.2 with macOS
 - [x] opencode sessions
-- [ ] Marketplace release 1.3 with opencode (in review)
+- [x] Marketplace release 1.3 with opencode
 
 ## Development
 
