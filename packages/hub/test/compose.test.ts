@@ -252,6 +252,65 @@ describe("windowsHubConfig", () => {
   });
 });
 
+describe("windowsHubConfig looks for claude.exe again", () => {
+  const EXE = "C:\\bin\\claude.exe";
+  const setup = async () => {
+    const found: { exe: string | null } = { exe: null };
+    const started: string[] = [];
+    const refreshed: string[] = [];
+    const { config, signIn } = await windowsHubConfig({
+      log: () => {},
+      home: temp(),
+      env: {},
+      token: "abc",
+      findExe: () => found.exe,
+      openSignIn: (exe) => {
+        started.push(exe);
+        return true;
+      },
+      runClaude: (exe) => async () => {
+        refreshed.push(exe);
+        return true;
+      },
+    });
+    return { found, started, refreshed, config, signIn };
+  };
+
+  it("on every sign-in: false without one, then the one that appeared after the start", async () => {
+    const { found, started, signIn } = await setup();
+    expect(signIn?.()).toBe(false);
+    expect(started).toEqual([]);
+    found.exe = EXE;
+    expect(signIn?.()).toBe(true);
+    expect(started).toEqual([EXE]);
+  });
+
+  it("on every token refresh", async () => {
+    const { found, refreshed, config } = await setup();
+    await config.usage?.refresher.request(0);
+    expect(refreshed).toEqual([]);
+    found.exe = EXE;
+    await config.usage?.refresher.request(3_600_000);
+    expect(refreshed).toEqual([EXE]);
+  });
+
+  it("finds Claude Desktop's copy in its folder under LOCALAPPDATA", async () => {
+    const local = temp();
+    const dir = join(local, "Claude-Data", "claude_pzs8sxrjxfjjc", "claude-code", "2.1.347", "ab");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "claude.exe"), "");
+    const { summary } = await windowsHubConfig({
+      log: () => {},
+      home: temp(),
+      env: { LOCALAPPDATA: local },
+      token: "abc",
+      onPath: () => null,
+      runVersion: async () => "2.1.347",
+    });
+    expect(summary).toContain(`claude ${join(dir, "claude.exe")}`);
+  });
+});
+
 describe("backgroundFilePorts", () => {
   it("reads null without a file, creates the folder and replaces the file atomically", async () => {
     const path = join(temp(), "vibetribe", "background.json");

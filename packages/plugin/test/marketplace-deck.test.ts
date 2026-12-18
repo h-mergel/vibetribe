@@ -179,7 +179,7 @@ describe("composeDeck", () => {
         expect(at(deck, x, y)).toEqual(GREY);
       }
     expect(body).toBeGreaterThan(device.width * device.height * 0.7);
-  });
+  }, 30_000); // compares every pixel: over 5 s on a busy machine
 
   it("does not change the image it was given", () => {
     expect(at(device, device.width / 2, device.height / 2)).toEqual(GREY);

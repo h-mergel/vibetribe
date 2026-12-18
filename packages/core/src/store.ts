@@ -11,6 +11,7 @@ import {
   type BackgroundKind,
   type BackgroundRecord,
   type Badge,
+  type CompactedMark,
   type CoreEvent,
   type HostKind,
   type HostSnapshot,
@@ -27,6 +28,8 @@ const REMOTE_REMOVE_MS = 210_000;
 const HOOK_ONLY_TTL_MS = 1_800_000;
 const BACKGROUND_STALE_MS = 1_800_000;
 const TOMBSTONE_MS = 60_000;
+/** A compaction may touch the session file itself; a status change later than this was a turn. */
+const COMPACTION_SETTLE_MS = 10 * 60_000;
 /** an opencode process says it is alive every 10 s */
 const AGENT_SILENT_MS = 35_000;
 /** a longer pause between two ticks: the computer slept, and the opencode processes with it */
@@ -174,6 +177,24 @@ export class SessionStore {
     return true;
   }
 
+  /** Local sessions Claude compacted outside a turn, for the hub to save. */
+  compactedMarks(): CompactedMark[] {
+    const out: CompactedMark[] = [];
+    for (const rec of this.#sessions.values())
+      if (rec.hostKind !== "remote" && rec.compactedAt !== null)
+        out.push({ key: rec.key, at: rec.compactedAt });
+    return out;
+  }
+
+  /** Puts a saved mark back, unless the session works or its file shows a turn after the compaction. */
+  restoreCompacted(m: CompactedMark): void {
+    const rec = this.#sessions.get(keyOf(m.key));
+    if (!rec || rec.phase === "working" || rec.compactedAt !== null) return;
+    const statusAt = rec.file?.statusAt;
+    if (statusAt !== undefined && statusAt > m.at + COMPACTION_SETTLE_MS) return;
+    rec.compactedAt = m.at;
+  }
+
   /**
    * opencode reports no end of a session: it leaves with its process, or once nothing has run,
    * waited or stood unseen for the TTL.
@@ -263,6 +284,7 @@ export class SessionStore {
       entrypoint: rec.file?.entrypoint ?? null,
       hostSessionId: rec.file?.hostSessionId ?? null,
       bridgeSessionId: rec.file?.bridgeSessionId ?? null,
+      ...(rec.compactedAt !== null ? { compacted: true as const } : {}),
     };
   }
 }

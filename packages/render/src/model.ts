@@ -40,6 +40,8 @@ export interface SlotTile {
   tick?: number;
   /** Press feedback in the footer ("Open…" / "No link"); absent = none. */
   flash?: KeyFlash;
+  /** idle only: Claude compacted the conversation in the background; the word reads "Compact". */
+  compacted?: boolean;
 }
 
 export interface EmptyTile {

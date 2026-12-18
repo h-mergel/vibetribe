@@ -18,6 +18,23 @@ const element = (svg: string, id: string): string =>
 const num = (el: string, name: string): number =>
   Number(new RegExp(` ${name}="([^"]+)"`).exec(el)?.[1]);
 
+describe.each(VARIANTS)("a compacted idle session, %s", (variant) => {
+  const idle: SlotTile = { kind: "slot", title: "atlas", state: "idle", badge: "WIN" };
+  it("says Compact with the idle dash and grey", () => {
+    const plain = render(idle, { variant });
+    const svg = render({ ...idle, compacted: true }, { variant });
+    expect(plain).toContain(">Idle</text>");
+    expect(svg).toContain(">Compact</text>");
+    expect(svg).not.toContain(">Idle</text>");
+    expect(svg.replace(">Compact</text>", "")).toContain(`fill="${C.idle}"`);
+  });
+
+  it("keeps any other state word", () => {
+    const working: SlotTile = { ...idle, state: "working", compacted: true };
+    expect(render(working, { variant })).toContain(">Working</text>");
+  });
+});
+
 describe.each(VARIANTS)("the origin badge, %s", (variant) => {
   it("of a Claude session has no box, with or without the agent given", () => {
     const svg = render(tile, { variant });

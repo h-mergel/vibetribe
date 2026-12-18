@@ -123,7 +123,7 @@ export async function startHub(c: HubConfig): Promise<RunningHub> {
       // nothing left to report to
     }
   };
-  const hub = new Hub({ onListenerError: (err) => log(`listener error: ${String(err)}`) });
+  const hub = new Hub({ onListenerError: (err) => log(`listener error: ${String(err)}`), log });
   const timers = new Set<NodeJS.Timeout>();
   let stopped = false;
   const later = (ms: number, fn: () => void): NodeJS.Timeout | null => {

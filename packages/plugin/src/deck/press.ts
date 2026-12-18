@@ -4,7 +4,8 @@ export type PressKind = "short" | "long";
 
 /**
  * What a key press asks the adapter to do. `jump` carries the validated link; `markSeen` is true
- * for slot keys (spec §4.4 a) and false for the inbox. `landed` is the inbox session the user
+ * for slot keys (spec §4.4 a) and false for the inbox; a slot press without a link sends
+ * `no_target` followed by `seen`. `landed` is the inbox session the user
  * stayed on (only sessions with a link); the adapter marks it seen unless its jump failed.
  * `open_usage` asks for the claude.ai usage settings page (Extra key), `open_credits` for the
  * platform dashboard with the API credit balance (API credits key), `open_sign_in` for the

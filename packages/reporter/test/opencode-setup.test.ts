@@ -15,7 +15,7 @@ function env(withOpencode: string | null): SetupEnv {
   return {
     home,
     platform: "win32",
-    wsl: false,
+    distro: null,
     nodePath: process.execPath,
     reporterSource: "// reporter",
     opencodeSource: PLUGIN,

@@ -14,6 +14,7 @@ import { DEFAULT_VARIANT, type KeyFlash, render, type Variant } from "@vibetribe
 import { BUNDLED_PROFILE } from "../ids";
 import { svgDataUrl } from "../image";
 import { jumpUrlFor } from "../jump/target";
+import { isWebJump } from "../opencode-web";
 import { FLASH_MS, PressFeedback, STATUS_EXPANDED_MS } from "./feedback";
 import { contentSignature, framePriority } from "./frame";
 import { type KeyPlacement, KeyRegistry } from "./keys";
@@ -43,6 +44,8 @@ export interface DeckOptions {
   log?: (line: string) => void;
   variant?: Variant;
   platform?: Platform;
+  /** The link a press opens for a session; null means none. Default: `jumpUrlFor` without a web address. */
+  jumpUrl?: (v: SessionView) => string | null;
 }
 
 /** Spec §6.3: a slot stays reserved 10 s after /clear or /resume. */
@@ -72,12 +75,14 @@ export class Deck {
   readonly #variant: Variant;
   readonly #log: (line: string) => void;
   readonly #max: number;
+  readonly #jumpUrl: (v: SessionView) => string | null;
   #flushAt = 0;
   #state: HubState | null = null;
 
   constructor(o: DeckOptions) {
     this.#tileOptions = { timeZone: o.timeZone, platform: o.platform };
     this.#log = o.log ?? (() => {});
+    this.#jumpUrl = o.jumpUrl ?? ((v) => jumpUrlFor(v));
     this.#variant = o.variant ?? DEFAULT_VARIANT;
     this.#max = o.maxFramesPerSecond ?? DEFAULT_MAX_FRAMES;
     this.#motion = new Motion(this.#max);
@@ -150,9 +155,15 @@ export class Deck {
         // can swap the slot between two frames, and a press must act on what the user saw
         const view = this.#view(this.#shown.sessionOf(id));
         if (!view) break;
-        out.push(
-          kind === "long" ? { type: "seen", session: view } : this.#jump(id, view, true, now),
-        );
+        if (kind === "long") out.push({ type: "seen", session: view });
+        else {
+          const cmd = this.#jump(id, view, true, now);
+          // a slot press without a link still means the user looked (spec §4.4 a)
+          out.push(
+            cmd,
+            ...(cmd.type === "no_target" ? [{ type: "seen" as const, session: view }] : []),
+          );
+        }
         break;
       }
       case "inbox": {
@@ -161,7 +172,7 @@ export class Deck {
             if (v.state === "done_unseen") out.push({ type: "seen", session: v });
         } else {
           const target = this.#view(this.#cycler.press(now, waitingInOrder(views)));
-          if (target) out.push(this.#jump(id, target, false, now));
+          if (target) out.push(this.#jump(id, target, false, now, false));
         }
         break;
       }
@@ -220,8 +231,16 @@ export class Deck {
   }
 
   /** Spec §9: a jump shows "Open…" on the pressed key; a session without a link shows "No link". */
-  #jump(keyId: string, session: SessionView, markSeen: boolean, now: number): DeckCommand {
-    const url = jumpUrlFor(session);
+  #jump(
+    keyId: string,
+    session: SessionView,
+    markSeen: boolean,
+    now: number,
+    allowWeb = true,
+  ): DeckCommand {
+    const link = this.#jumpUrl(session);
+    // only the slot key opens a web page: the inbox would open one per cycle step
+    const url = link !== null && (allowWeb || !isWebJump(link)) ? link : null;
     const kind: KeyFlash = url ? "jumping" : "no_target";
     this.#feedback.flash(keyId, kind, session.id, now + FLASH_MS[kind]);
     return url ? { type: "jump", session, url, markSeen } : { type: "no_target", session };
@@ -233,7 +252,8 @@ export class Deck {
    */
   #landing(now: number): DeckCommand[] {
     const view = this.#view(this.#cycler.settle(now));
-    return view && jumpUrlFor(view) !== null ? [{ type: "landed", session: view }] : [];
+    const link = view ? this.#jumpUrl(view) : null;
+    return view && link !== null && !isWebJump(link) ? [{ type: "landed", session: view }] : [];
   }
 
   /** Spec §11.1: exactly the images the surface accepted per key, plus the budget figures. */

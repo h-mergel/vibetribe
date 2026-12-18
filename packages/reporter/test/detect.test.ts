@@ -81,7 +81,7 @@ describe("detectWindowsHome", () => {
 });
 
 describe("isWsl", () => {
-  it("is true only with WSL_DISTRO_NAME, which the hooks need to report (e.g. not under sudo)", () => {
+  it("is true only with WSL_DISTRO_NAME, which setup records for the hooks (e.g. not under sudo)", () => {
     expect(isWsl({ WSL_DISTRO_NAME: "Ubuntu" })).toBe(true);
     expect(isWsl({})).toBe(false);
     expect(isWsl({ WSL_DISTRO_NAME: "" })).toBe(false);

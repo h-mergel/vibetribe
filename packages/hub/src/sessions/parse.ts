@@ -1,5 +1,5 @@
 import type { FileStatus, SessionFileInfo } from "@vibetribe/core";
-import { isObj } from "@vibetribe/protocol";
+import { isFiniteNumber, isObj } from "@vibetribe/protocol";
 
 export interface SessionFile {
   info: SessionFileInfo;
@@ -56,6 +56,7 @@ export function parseSessionFile(text: string): SessionFile | null {
       bridgeSessionId: str(raw.bridgeSessionId),
       status,
       waitingFor: str(raw.waitingFor),
+      ...(isFiniteNumber(raw.statusUpdatedAt) ? { statusAt: raw.statusUpdatedAt } : {}),
     },
     procStart: procStartOf(raw.procStart),
   };

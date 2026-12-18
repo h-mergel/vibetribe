@@ -4,6 +4,7 @@ import {
   DESKTOP_ENTRYPOINT,
   isDesktopId,
 } from "@vibetribe/protocol";
+import { opencodeWebUrl } from "../opencode-web";
 
 /** Remote Control and remote session id (`session_…`, probes F and J2). */
 const BRIDGE = "session_[0-9A-Za-z]{1,64}";
@@ -18,10 +19,12 @@ const JUMP_URL = new RegExp(
 /**
  * Spec §9: a Desktop session opens by its Desktop id (probe E), a Remote Control or remote
  * session by its bridge id (probe F). Anything else (e.g. a CLI session in a terminal) has no
- * target: null.
+ * target: null. An opencode session in WSL opens in opencode's web client when `opencodeWeb`, the
+ * origin of that client, is set; on Windows it opens in opencode Desktop. `opencodeWeb` must be an
+ * origin from `webOriginOf` or `opencodeWebOf`, never a raw setting.
  */
-export function jumpUrlFor(v: SessionView): string | null {
-  if (v.agent === "opencode") return opencodeUrl(v);
+export function jumpUrlFor(v: SessionView, opencodeWeb: string | null = null): string | null {
+  if (v.agent === "opencode") return opencodeUrl(v, opencodeWeb);
   if (
     v.entrypoint === DESKTOP_ENTRYPOINT &&
     v.hostSessionId !== null &&
@@ -34,11 +37,11 @@ export function jumpUrlFor(v: SessionView): string | null {
 }
 
 /** opencode Desktop opens its own machine's sessions; it does not reach a server inside WSL. */
-function opencodeUrl(v: SessionView): string | null {
+function opencodeUrl(v: SessionView, opencodeWeb: string | null): string | null {
   const { sessionId } = v.key;
-  return v.hostKind !== "wsl" && OPENCODE_ID.test(sessionId)
-    ? `opencode://session/${sessionId}`
-    : null;
+  if (!OPENCODE_ID.test(sessionId)) return null;
+  if (v.hostKind !== "wsl") return `opencode://session/${sessionId}`;
+  return opencodeWeb === null ? null : opencodeWebUrl(opencodeWeb, sessionId);
 }
 
 /** Strict check right before a link is handed to the OS. */

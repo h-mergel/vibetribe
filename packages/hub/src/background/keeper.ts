@@ -1,3 +1,4 @@
+import type { CompactedMark } from "@vibetribe/core";
 import type { Hub } from "../hub";
 import {
   BACKGROUND_REFRESH_MS,
@@ -16,17 +17,17 @@ export interface BackgroundPorts {
 /** While writes keep failing (locked file, full disk), the next attempt waits at least this long. */
 export const BACKGROUND_RETRY_MS = 30_000;
 
-/** The job lists compared by content: a waiting record turning live keeps its jobs, so it is no change. */
-const keyOf = (records: SavedRecord[]): string =>
-  JSON.stringify(records.map(({ savedAt: _, ...r }) => r));
+/** Compared by content: a waiting record turning live keeps its jobs, so it is no change. */
+const keyOf = (records: SavedRecord[], compacted: CompactedMark[]): string =>
+  JSON.stringify([records.map(({ savedAt: _, ...r }) => r), compacted]);
 
 /**
- * Background jobs survive a restart. Restores the saved jobs before the first scan, then
- * writes the file on a hub change when the job lists changed, or every BACKGROUND_REFRESH_MS
+ * Background jobs and compacted marks survive a restart. Restores the saved jobs before the first scan, then
+ * writes the file on a hub change when the jobs or marks changed, or every BACKGROUND_REFRESH_MS
  * while jobs run (so `savedAt` tells the next start how long the hub was gone). One write at a
  * time; a failed write is retried with a later change, at most every BACKGROUND_RETRY_MS (a clock
  * set back does not delay it). `canSave` (absent = always) gates every write. Nothing is written
- * while there never were any jobs. Failures are logged once; the hub runs on.
+ * while there never were any. Failures are logged once; the hub runs on.
  */
 export async function keepBackgrounds(o: {
   hub: Hub;
@@ -35,7 +36,7 @@ export async function keepBackgrounds(o: {
   log: (line: string) => void;
   canSave?: () => boolean;
 }): Promise<void> {
-  let written = keyOf([]);
+  let written = keyOf([], []);
   let savedAt = Number.NEGATIVE_INFINITY;
   try {
     const text = await o.ports.load();
@@ -43,7 +44,7 @@ export async function keepBackgrounds(o: {
     if (file) {
       o.hub.restoreBackgrounds(file, o.now());
       // the file as the hub now holds it (expired jobs gone): equal means nothing to write
-      written = keyOf(o.hub.backgrounds(o.now()));
+      written = keyOf(o.hub.backgrounds(o.now()), o.hub.compactedMarks());
       savedAt = file.savedAt;
     } else if (text !== null) o.log("background file ignored: unreadable content");
   } catch (err) {
@@ -59,15 +60,17 @@ export async function keepBackgrounds(o: {
     const sinceFailure = now - failedAt;
     if (failing && sinceFailure >= 0 && sinceFailure < BACKGROUND_RETRY_MS) return;
     const records = o.hub.backgrounds(now);
-    const changed = keyOf(records) !== written;
+    const compacted = o.hub.compactedMarks();
+    const key = keyOf(records, compacted);
+    const changed = key !== written;
     const refresh = records.length > 0 && now - savedAt >= BACKGROUND_REFRESH_MS;
     if (!changed && !refresh) return;
     writing = true;
     o.ports
-      .save(serializeBackgrounds({ savedAt: now, records }))
+      .save(serializeBackgrounds({ savedAt: now, records, compacted }))
       .then(
         () => {
-          written = keyOf(records);
+          written = key;
           savedAt = now;
           if (failing) o.log("background file saved again");
           failing = false;

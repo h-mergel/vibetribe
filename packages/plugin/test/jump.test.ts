@@ -175,6 +175,36 @@ describe("opencode sessions", () => {
     expect(jumpUrlFor(oc({ key: { host: "opencode:win", sessionId: "x/../y" } }))).toBeNull();
   });
 
+  it("in WSL open in the web client when an address is set", () => {
+    expect(jumpUrlFor(oc({ hostKind: "wsl" }), "http://localhost:4096")).toBe(
+      "http://localhost:4096/server/aHR0cDovL2xvY2FsaG9zdDo0MDk2/session/ses_d9e7Abc",
+    );
+    expect(jumpUrlFor(oc({ hostKind: "wsl" }), null)).toBeNull();
+  });
+
+  it("on Windows keep opencode Desktop even with an address", () => {
+    expect(jumpUrlFor(oc(), "http://localhost:4096")).toBe("opencode://session/ses_d9e7Abc");
+  });
+
+  it("with odd ids get no web link", () => {
+    for (const sessionId of ["ses_a/../b", "ses_", `ses_${"a".repeat(65)}`])
+      expect(
+        jumpUrlFor(
+          oc({ hostKind: "wsl", key: { host: "opencode:wsl:Ubuntu", sessionId } }),
+          "http://localhost:4096",
+        ),
+      ).toBeNull();
+  });
+
+  it("a Claude session ignores the address", () => {
+    expect(
+      jumpUrlFor(view({ entrypoint: "cli", hostKind: "wsl" }), "http://localhost:4096"),
+    ).toBeNull();
+    expect(jumpUrlFor(view({ hostSessionId: DESKTOP }), "http://localhost:4096")).toBe(
+      `claude://claude.ai/epitaxy/${DESKTOP}`,
+    );
+  });
+
   it.each([
     "opencode://session/ses_a/b",
     "opencode://new-session?directory=/x",

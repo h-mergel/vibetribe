@@ -19,8 +19,9 @@ import {
   wslReadStat,
 } from "./sessions/ports";
 import { type SessionSource, WindowsSessionSource, WslSessionSource } from "./sessions/sources";
-import { claudeRunner, findClaudeExe, runClaudeVersion, startSignIn } from "./usage/cli";
-import { TokenRefresher } from "./usage/refresh";
+import { claudeRunner, runClaudeVersion, startSignIn } from "./usage/cli";
+import { findClaudeWindows } from "./usage/find-claude-windows";
+import { type RunCommand, TokenRefresher } from "./usage/refresh";
 import { pickCredentials } from "./usage/usage";
 
 export { backgroundFilePorts, FALLBACK_PORTS, FALLBACK_VERSION } from "./compose-shared";
@@ -111,8 +112,14 @@ export interface WindowsHubOptions {
   token: string | null;
   env?: NodeJS.ProcessEnv;
   home?: string;
-  /** Seam: finds claude.exe; defaults to the real lookup. Tests inject a fake. */
+  /** Seam: finds claude.exe; defaults to `findClaudeWindows`. Tests inject a fake. */
   findExe?: () => string | null;
+  /** Seam: only the PATH part of the default lookup. */
+  onPath?: () => string | null;
+  /** Seam: opens the sign-in window; defaults to startSignIn. */
+  openSignIn?: (exe: string, log: (line: string) => void) => boolean;
+  /** Seam: runs claude.exe for the token refresh; defaults to claudeRunner. */
+  runClaude?: (exe: string) => RunCommand;
   /** Seam: asks claude.exe for its version; defaults to runClaudeVersion. Tests inject a fake. */
   runVersion?: (exe: string) => Promise<string>;
 }
@@ -126,15 +133,18 @@ export interface WindowsHubConfig {
    * from then on its credentials count too. Call once, then hand it to `RunningHub.addSource`.
    */
   wslSource(distro: string): SessionSource;
-  /** Opens `claude auth login` in a window of its own; null without claude.exe. */
+  /**
+   * Opens `claude auth login` in a window of its own; false while there is no claude.exe. Null with
+   * VIBETRIBE_NO_ACCOUNT.
+   */
   signIn: (() => boolean) | null;
 }
 
 /**
  * Composition of the real Windows adapters (session files, WSL, usage endpoint, CLI refresh);
  * shared by the standalone hub (main.ts) and the Stream Deck plugin. Pure wiring, no loops. The
- * plugin must reach `streamDeck.connect()` quickly: only `where.exe claude` runs here (at most
- * 5 s); `claude --version` and every WSL call run later. VIBETRIBE_NO_ACCOUNT=1 skips the lookup
+ * plugin must reach `streamDeck.connect()` quickly: only the lookup of claude.exe runs here (at
+ * most 5 s); `claude --version` and every WSL call run later. VIBETRIBE_NO_ACCOUNT=1 skips the lookup
  * and every credentials read.
  */
 export async function windowsHubConfig(o: WindowsHubOptions): Promise<WindowsHubConfig> {
@@ -169,17 +179,30 @@ export async function windowsHubConfig(o: WindowsHubOptions): Promise<WindowsHub
     }),
   ];
 
-  const exe = off ? null : (o.findExe ?? findClaudeExe)();
+  const dirs = desktopDirs(env, home);
+  const findExe =
+    o.findExe ?? (() => findClaudeWindows({ home, desktopDirs: dirs, onPath: o.onPath }));
+  const lookUp = () => (off ? null : findExe());
+  // the start log and the version only; sign-in and refresh look again
+  const exe = lookUp();
   const refresher = new TokenRefresher({
     // without claude.exe there is nothing to refresh with; the deck then shows "Sign in"
-    run: exe ? claudeRunner(exe) : async () => false,
+    run: async (args) => {
+      const current = lookUp();
+      return current ? (o.runClaude ?? claudeRunner)(current)(args) : false;
+    },
     readExpiresAt: async () => (await readCredentials())?.expiresAt ?? null,
     log: o.log,
   });
 
   return {
     summary: `sources ${[...sources.map((s) => s.name), REMOTE_SOURCE].join(", ")}, ${claudeSummary(exe, off)}`,
-    signIn: exe ? () => startSignIn(exe, o.log) : null,
+    signIn: off
+      ? null
+      : () => {
+          const current = lookUp();
+          return current !== null && (o.openSignIn ?? startSignIn)(current, o.log);
+        },
     wslSource: (distro) => {
       wsl = wslAccess(distro, env);
       return new WslSessionSource({
@@ -198,7 +221,7 @@ export async function windowsHubConfig(o: WindowsHubOptions): Promise<WindowsHub
       refresher,
       dataDir: dataDirOf(env, home),
       portFile: join(vibetribeDir(home), PORT_FILE),
-      desktopDirs: desktopDirs(env, home),
+      desktopDirs: dirs,
       version: claudeVersion(exe, o.runVersion ?? runClaudeVersion, o.log),
       log: o.log,
     }),

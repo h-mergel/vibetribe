@@ -192,6 +192,69 @@ describe("SetupController", () => {
     expect(hub.state(5).sources[SETUP_SOURCE]).toEqual({ health: "ok", lastAt: 5, error: null });
   });
 
+  it("marks outdated hooks in WSL until they are updated there", async () => {
+    let wslState: SetupState = "outdated";
+    const { c, hub, release } = controller({ state: "installed", wslState: async () => wslState });
+    const error = () => hub.state(5).sources[SETUP_SOURCE]?.error;
+    c.refresh();
+    expect(error()).toBeNull();
+    await settle();
+    expect(error()).toBe("Claude Code hooks in WSL need an update");
+    c.refresh();
+    expect(error()).toBe("Claude Code hooks in WSL need an update");
+    const running = c.handle({ setup: "install-wsl" });
+    await settle();
+    wslState = "installed";
+    release({ ok: true, text: "in WSL" });
+    await running;
+    await settle();
+    expect(error()).toBeNull();
+  });
+
+  it.each(["missing", "installed", null] as const)(
+    "does not mark hooks in WSL that are %s: setting them up there is optional",
+    async (wslState) => {
+      const { c, hub } = controller({ state: "installed", wslState: async () => wslState });
+      c.refresh();
+      await settle();
+      expect(hub.state(5).sources[SETUP_SOURCE]?.error).toBeNull();
+    },
+  );
+
+  it("names the hooks on Windows first", async () => {
+    const { c, hub } = controller({ state: "outdated", wslState: async () => "outdated" });
+    c.refresh();
+    await settle();
+    expect(hub.state(5).sources[SETUP_SOURCE]?.error).toBe("Claude Code hooks need an update");
+  });
+
+  it("asks again for a WSL state it does not know yet, and only for that", async () => {
+    let wslState: SetupState | null = null;
+    let reads = 0;
+    const { c, hub } = controller({
+      state: "installed",
+      wslState: async () => {
+        reads++;
+        return wslState;
+      },
+    });
+    c.retryWslState();
+    await settle();
+    expect(reads).toBe(0);
+    c.refresh();
+    await settle();
+    wslState = "outdated";
+    c.retryWslState();
+    await settle();
+    expect(reads).toBe(2);
+    expect(hub.state(5).sources[SETUP_SOURCE]?.error).toBe(
+      "Claude Code hooks in WSL need an update",
+    );
+    c.retryWslState();
+    await settle();
+    expect(reads).toBe(2);
+  });
+
   it("installs and removes on Windows, showing each result", async () => {
     const { c, views, calls } = controller();
     c.refresh();

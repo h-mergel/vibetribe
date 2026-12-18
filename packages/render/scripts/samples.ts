@@ -209,6 +209,11 @@ export const CORE_SAMPLES: [string, Tile][] = [
       { now: NOW, animated: true },
     ),
   ],
+  ["core-slot-compacted", slotTile({ ...base, state: "idle", compacted: true }, still)],
+  [
+    "core-slot-compacted-press",
+    slotTile({ ...base, state: "idle", compacted: true }, { ...still, flash: "no_target" }),
+  ],
   ["core-slot-seen", slotTile({ ...base, state: "needs_permission", episodeSeen: true }, still)],
   [
     "core-slot-jumping",

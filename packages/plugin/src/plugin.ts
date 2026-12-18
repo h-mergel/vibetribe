@@ -25,6 +25,7 @@ import {
   GitlabSettingsCopy,
 } from "./gitlab/settings";
 import { onInspectorMessage } from "./inspector-router";
+import { followOpencodeWeb } from "./opencode-web";
 import { watchParent } from "./parent";
 import { pluginPlatform } from "./platform";
 import { createSdkSurface } from "./sdk/surface";
@@ -43,6 +44,8 @@ const log = createFileLog(join(hub.dataDir, "logs"), "plugin");
 if (chosen.warning) log(chosen.warning);
 const describe = (err: unknown): string =>
   err instanceof Error ? (err.stack ?? String(err)) : String(err);
+
+const WSL_STATE_RETRY_MS = 60_000;
 
 let app: RunningVibeTribe | null = null;
 let started = false;
@@ -159,6 +162,7 @@ try {
     : null;
   gitlab?.controller.watch();
   setup?.refresh();
+  setInterval(() => setup?.retryWslState(), WSL_STATE_RETRY_MS).unref();
   registerActions(app);
   const publishPlatform = (): void =>
     void streamDeck.ui
@@ -184,6 +188,7 @@ try {
   started = true;
   publishPlatform();
   followPreferPinned(streamDeck.settings, (on) => app?.setPreferPinned(on), log);
+  followOpencodeWeb(streamDeck.settings, (o) => app?.setOpencodeWeb(o), log);
   if (gitlab) {
     followGitlab(
       streamDeck.settings,

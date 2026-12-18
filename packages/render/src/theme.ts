@@ -96,6 +96,10 @@ export const STATES: Record<SessionState, StateStyle> = {
   no_signal: { word: "Offline", color: "offline", glyph: "unplugged" },
 };
 
+/** The state word of a slot: an idle session Claude compacted in the background says "Compact" (the full word does not fit). */
+export const stateWord = (m: { state: SessionState; compacted?: boolean }, word: string): string =>
+  m.state === "idle" && m.compacted ? "Compact" : word;
+
 /** Short forms of details; anything else (tool names) is shown as it is. */
 export const DETAIL: Readonly<Record<string, string>> = {
   server_error: "Server",

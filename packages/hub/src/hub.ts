@@ -1,4 +1,5 @@
 import {
+  type CompactedMark,
   type CoreEvent,
   type EndpointInput,
   type HostKind,
@@ -45,12 +46,18 @@ const replacesBackground = (ev: CoreEvent): boolean =>
   ev.type === "background_snapshot" ||
   ev.type === "session_end";
 
+/** A turn or the end of the session makes a saved compacted mark obsolete. */
+const endsCompacted = (ev: CoreEvent): boolean =>
+  ev.type === "prompt_submit" || ev.type === "tool_start" || ev.type === "session_end";
+
 /** Pure domain facade: no clock, no I/O. Adapters feed it; the plugin reads state() and drainRemovals(). */
 export class Hub {
   readonly #store = new SessionStore();
   readonly #limits = new LimitsStore();
   readonly #remote = new RemoteTracker();
   readonly #pendingBackgrounds = new PendingBackgrounds();
+  /** saved compacted marks waiting for the first scan of their host, by session */
+  readonly #pendingCompacted = new Map<string, CompactedMark>();
   /** the last remote listing; re-planned when the bridge ids of local sessions change */
   #listing: { sessions: RemoteSession[]; at: number } | null = null;
   readonly #localBridges = new LocalBridges();
@@ -59,14 +66,22 @@ export class Hub {
   readonly #sources = new Map<string, SourceRecord>();
   readonly #listeners = new Set<() => void>();
   readonly #onListenerError: ((err: unknown) => void) | undefined;
+  readonly #log: ((line: string) => void) | undefined;
   #removals: Removal[] = [];
   #invalid = 0;
   #gitlab: GitlabView | null = null;
   #pins: string[] = [];
 
-  constructor(opts: { recentLimit?: number; onListenerError?: (err: unknown) => void } = {}) {
+  constructor(
+    opts: {
+      recentLimit?: number;
+      onListenerError?: (err: unknown) => void;
+      log?: (line: string) => void;
+    } = {},
+  ) {
     this.#recentLimit = opts.recentLimit ?? 50;
     this.#onListenerError = opts.onListenerError;
+    this.#log = opts.log;
   }
 
   ingest(env: Envelope, at: number): void {
@@ -85,7 +100,9 @@ export class Hub {
         if (replacesBackground(ev)) this.#pendingBackgrounds.drop(keyOf(ev.key));
         else if (ev.type === "subagent_stop")
           this.#pendingBackgrounds.dropTask(keyOf(ev.key), ev.agentId);
+        if (endsCompacted(ev)) this.#pendingCompacted.delete(keyOf(ev.key));
         this.#removals.push(...this.#store.apply(ev));
+        if (ev.type === "compact") this.#logCompaction(ev.key);
       }
       this.#recent.push({
         at,
@@ -97,6 +114,13 @@ export class Hub {
         this.#recent.splice(0, this.#recent.length - this.#recentLimit);
     }
     this.#notify();
+  }
+
+  /** Ids only: titles and folders stay out of the log. */
+  #logCompaction(key: SessionKey): void {
+    const idle = this.#store.compactedMarks().some((m) => keyOf(m.key) === keyOf(key));
+    const when = idle ? "in the background" : "during a turn";
+    this.#log?.(`compacted: ${key.host} ${key.sessionId} ${when}`);
   }
 
   #ingestOpencode(env: OpencodeEnvelope, at: number): void {
@@ -126,6 +150,18 @@ export class Hub {
    */
   restoreBackgrounds(file: BackgroundFile, now: number): void {
     this.#pendingBackgrounds.load(file, now);
+    // no age limit: the session file tells whether a turn ran since (restoreCompacted)
+    for (const m of file.compacted ?? []) this.#pendingCompacted.set(keyOf(m.key), m);
+  }
+
+  /** What to save: the marks of local sessions plus saved ones still waiting for their scan. */
+  compactedMarks(): CompactedMark[] {
+    const live = this.#store.compactedMarks();
+    const ids = new Set(live.map((m) => keyOf(m.key)));
+    return [
+      ...live,
+      ...[...this.#pendingCompacted].filter(([id]) => !ids.has(id)).map(([, m]) => m),
+    ];
   }
 
   /**
@@ -141,6 +177,11 @@ export class Hub {
   ingestSnapshot(snap: HostSnapshot): void {
     this.#removals.push(...this.#store.applySnapshot(snap));
     for (const r of this.#pendingBackgrounds.takeForScan(snap)) this.#store.restoreBackground(r);
+    for (const [id, m] of this.#pendingCompacted) {
+      if (m.key.host !== snap.host) continue;
+      this.#pendingCompacted.delete(id);
+      this.#store.restoreCompacted(m); // ignores a session the scan did not list
+    }
     this.markOk(`sessions:${snap.host}`, snap.at);
     if (this.#localBridges.note(this.#store.view(snap.at), snap.at)) this.#planRemote();
     this.#notify();

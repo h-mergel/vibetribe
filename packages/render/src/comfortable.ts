@@ -31,7 +31,7 @@ import {
 } from "./shared";
 import { statusRowYs } from "./status-layout";
 import { type Anchor, escapeXml, n, svgDoc, text as svgText } from "./svg";
-import { C, HEALTH, S, STATES, STROKE, TINT } from "./theme";
+import { C, HEALTH, S, STATES, STROKE, stateWord, TINT } from "./theme";
 
 /**
  * Variant "comfortable" (calm, the default): fewer elements, larger type, 14 px margin. Same tokens,
@@ -88,7 +88,7 @@ export function slot(m: SlotTile): string {
   /* header: glyph 22 + state word 20/700, 18 when it does not fit (+ background badge when the
      footer holds a clock) */
   out += glyph(st.glyph, col, { x: CALM.m, y: 16, size: 22, filled, tick: m.tick ?? 0 });
-  const word = m.state === "background" ? jobsWord(m) : st.word;
+  const word = m.state === "background" ? jobsWord(m) : stateWord(m, st.word);
   const hasClock = !m.flash && isWaitingState(m.state) && m.wait != null;
   const bgCount = m.bgCount ?? 0;
   let bgOn = m.state !== "background" && (bgCount > 0 || m.bgStale === true);

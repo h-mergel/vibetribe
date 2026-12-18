@@ -54,7 +54,7 @@ export function hostSetup(o: HostSetupOptions): HostSetup {
   const env = (): SetupEnv => ({
     home: o.home,
     platform: o.platform,
-    wsl: false,
+    distro: null,
     nodePath: o.nodePath,
     copyNode: { version: o.nodeVersion },
     reporterSource: o.reporterSource,

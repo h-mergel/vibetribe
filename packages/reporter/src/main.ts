@@ -98,12 +98,12 @@ function parseSetupFlags(flags: string[]): SetupFlags | null {
 /** Loaded on demand: the hook and statusline paths never touch the setup code. */
 async function runSetup(flags: SetupFlags, home: string): Promise<number> {
   const { install, uninstall, SetupError } = await import("./setup/install");
-  const { detectGitBash, detectWindowsHome, execText, isWsl } = await import("./setup/detect");
+  const { detectGitBash, detectWindowsHome, execText } = await import("./setup/detect");
   const { platform, env } = process;
   const base = {
     home,
     platform,
-    wsl: isWsl(env),
+    distro: env.WSL_DISTRO_NAME || null,
     nodePath: process.execPath,
     reporterSource: readFileSync(process.argv[1] ?? "", "utf8"),
     opencodeSource: __OPENCODE_SOURCE__,
@@ -133,7 +133,7 @@ async function main(argv: string[]): Promise<number> {
   if (role === "hook" || role === "statusline") {
     const config = loadConfig(home);
     const post = makePost(hubUrlOf(config), readToken(config.tokenPath), HOOK_TIMEOUT_MS);
-    const host = detectHost(process.platform, process.env, hostname());
+    const host = detectHost(process.platform, process.env, hostname(), config.distro);
     const stdin = await readStdin();
     if (role === "hook") {
       await runHook({ stdin, env: process.env, host, now: Date.now(), post });

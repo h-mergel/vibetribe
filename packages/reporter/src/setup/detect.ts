@@ -12,7 +12,7 @@ export const execText: Exec = (file, args, cwd) =>
     stdio: ["ignore", "pipe", "ignore"],
   });
 
-/** WSL as the hooks see it: they report only with WSL_DISTRO_NAME set (`detectHost`). */
+/** Setup needs WSL_DISTRO_NAME itself: it records the name for the hooks (`detectHost`). */
 export const isWsl = (env: Env): boolean => Boolean(env.WSL_DISTRO_NAME);
 
 /**

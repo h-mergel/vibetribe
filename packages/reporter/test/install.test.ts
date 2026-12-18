@@ -24,7 +24,7 @@ function setupEnv(over: Partial<SetupEnv> = {}): SetupEnv & { lines: string[] } 
     nodePath: "C:\\Program Files\\nodejs\\node.exe",
     reporterSource: "// reporter bundle",
     opencodeSource: "// opencode",
-    wsl: false,
+    distro: null,
     windowsHome: null,
     now: new Date(Date.UTC(2026, 9, 10, 18, 30, 5)),
     randomToken: () => "a".repeat(64),
@@ -69,6 +69,7 @@ describe("install on windows", () => {
       hubUrl: null,
       tokenPath: join(dir, "token"),
       previousStatusline: { command: "ccusage" },
+      distro: null,
     });
     const s = readJson(settingsPath(e.home));
     expect(s.model).toBe("opus");
@@ -168,7 +169,7 @@ describe("install on wsl", () => {
     writeFileSync(join(winHome, ".vibetribe", "token"), "wintoken");
     const e = setupEnv({
       platform: "linux",
-      wsl: true,
+      distro: "Ubuntu",
       nodePath: "/usr/bin/node",
       windowsHome: winHome,
     });
@@ -179,10 +180,19 @@ describe("install on wsl", () => {
     expect(existsSync(join(e.home, ".vibetribe", "token"))).toBe(false);
   });
 
+  it("records the distribution for processes that start without WSL_DISTRO_NAME", () => {
+    const winHome = mkdtempSync(join(tmpdir(), "vt-win-"));
+    mkdirSync(join(winHome, ".vibetribe"));
+    writeFileSync(join(winHome, ".vibetribe", "token"), "wintoken");
+    const e = setupEnv({ platform: "linux", distro: "Debian", windowsHome: winHome });
+    install(e);
+    expect(readJson(join(e.home, ".vibetribe", "config.json")).distro).toBe("Debian");
+  });
+
   it("fails clearly when setup has not run on Windows yet, writing nothing", () => {
     const e = setupEnv({
       platform: "linux",
-      wsl: true,
+      distro: "Ubuntu",
       nodePath: "/usr/bin/node",
       windowsHome: mkdtempSync(join(tmpdir(), "vt-win-")),
     });
@@ -312,7 +322,7 @@ describe("install: token", () => {
     const winHome = mkdtempSync(join(tmpdir(), "vt-win-"));
     mkdirSync(join(winHome, ".vibetribe"));
     writeFileSync(join(winHome, ".vibetribe", "token"), "\n");
-    const e = setupEnv({ platform: "linux", wsl: true, windowsHome: winHome });
+    const e = setupEnv({ platform: "linux", distro: "Ubuntu", windowsHome: winHome });
     expect(() => install(e)).toThrow(/token empty, run setup on Windows first/);
     expect(existsSync(join(e.home, ".vibetribe"))).toBe(false);
   });
@@ -320,7 +330,7 @@ describe("install: token", () => {
 
 describe("install: platform and files", () => {
   it("fails on WSL without a Windows home, writing nothing", () => {
-    const e = setupEnv({ platform: "linux", wsl: true, windowsHome: null });
+    const e = setupEnv({ platform: "linux", distro: "Ubuntu", windowsHome: null });
     expect(() => install(e)).toThrow(SetupError);
     expect(existsSync(join(e.home, ".vibetribe"))).toBe(false);
     expect(existsSync(join(e.home, ".claude"))).toBe(false);
@@ -336,7 +346,7 @@ describe("install: platform and files", () => {
   });
 
   it("refuses Linux without WSL", () => {
-    const e = setupEnv({ platform: "linux", wsl: false, windowsHome: "/mnt/c/Users/x" });
+    const e = setupEnv({ platform: "linux", distro: null, windowsHome: "/mnt/c/Users/x" });
     expect(() => install(e)).toThrow(/supports Windows, macOS and WSL only/);
     expect(existsSync(join(e.home, ".vibetribe"))).toBe(false);
   });

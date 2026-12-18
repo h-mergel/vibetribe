@@ -17,6 +17,8 @@ export interface ReporterConfig {
   hubUrl: string | null;
   tokenPath: string;
   previousStatusline: PreviousStatusline | null;
+  /** WSL: the distribution setup ran in (`detectHost`); null elsewhere and in older configs */
+  distro: string | null;
 }
 
 type ReadText = (path: string) => string;
@@ -45,6 +47,7 @@ export function loadConfig(home: string, readText: ReadText = readUtf8): Reporte
     hubUrl: null,
     tokenPath: join(vibetribeDir(home), "token"),
     previousStatusline: null,
+    distro: null,
   };
   let raw: unknown;
   try {
@@ -64,6 +67,7 @@ export function loadConfig(home: string, readText: ReadText = readUtf8): Reporte
         ? raw.tokenPath
         : defaults.tokenPath,
     previousStatusline: previousOf(raw.previousStatusline),
+    distro: typeof raw.distro === "string" && raw.distro.length > 0 ? raw.distro : null,
   };
 }
 

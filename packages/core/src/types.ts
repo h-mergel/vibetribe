@@ -44,6 +44,8 @@ export interface SessionFileInfo {
   bridgeSessionId: string | null;
   status: FileStatus | null;
   waitingFor: string | null;
+  /** when the status last changed (the file's own clock); absent when the file does not say */
+  statusAt?: number;
 }
 
 export interface BackgroundTask {
@@ -57,6 +59,12 @@ export interface BackgroundRecord {
   tasks: BackgroundTask[];
   /** when the job list last changed (hub clock); the 30 min stale mark counts from here */
   changedAt: number;
+}
+
+/** A session Claude compacted outside a turn; the hub keeps the mark across restarts. */
+export interface CompactedMark {
+  key: SessionKey;
+  at: number;
 }
 
 interface EventBase {
@@ -145,6 +153,8 @@ export interface SessionView {
   entrypoint: string | null;
   hostSessionId: string | null;
   bridgeSessionId: string | null;
+  /** set only when Claude compacted it outside a turn; absent otherwise (also from remote hubs) */
+  compacted?: true;
 }
 
 export type RemovalReason =

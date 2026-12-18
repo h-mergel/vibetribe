@@ -27,8 +27,8 @@ import {
 export interface SetupEnv {
   home: string;
   platform: string;
-  /** Linux only: running inside WSL */
-  wsl: boolean;
+  /** the WSL distribution setup runs in; null outside WSL */
+  distro: string | null;
   nodePath: string;
   /**
    * Windows and macOS: the hooks run a copy of `nodePath`, ~/.vibetribe/node-<version>.exe
@@ -157,7 +157,7 @@ function removeOtherNodes(platform: string, dir: string, keep: string[]): void {
  * settings.json.
  */
 export function install(e: SetupEnv): void {
-  if (e.platform === "linux" && !e.wsl)
+  if (e.platform === "linux" && !e.distro)
     throw new SetupError(
       "VibeTribe v1 supports Windows, macOS and WSL only (WSL_DISTRO_NAME is not set).",
     );
@@ -222,6 +222,7 @@ export function install(e: SetupEnv): void {
     hubUrl: existing.hubUrl,
     tokenPath,
     previousStatusline: recorded,
+    distro: e.distro,
   };
   writeJsonAtomic(join(dir, "config.json"), config, 0o600);
 

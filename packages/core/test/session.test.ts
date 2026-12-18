@@ -25,6 +25,53 @@ describe("turns", () => {
     expect(deriveState(s)).toBe("working");
   });
 
+  it("compaction during a turn shows Kompaktiert as detail", () => {
+    const s = fresh();
+    applyEvent(s, ev({ type: "prompt_submit", at: 1_000, auto: false }));
+    applyEvent(s, ev({ type: "compact", at: 2_000 }));
+    expect(deriveState(s)).toBe("working");
+    expect(s.detail).toBe("Kompaktiert");
+  });
+
+  // seen on Desktop: Stop, session file idle, then PreCompact ~100 ms later and nothing after it
+  it("compaction after the turn ended keeps the finished state", () => {
+    const s = fresh();
+    applyEvent(s, ev({ type: "prompt_submit", at: 1_000, auto: false }));
+    applyEvent(s, ev({ type: "stop", at: 5_000, background: [] }));
+    applyFile(s, file({ status: "idle" }), 5_000);
+    applyEvent(s, ev({ type: "compact", at: 5_100 }));
+    expect(deriveState(s)).toBe("done_unseen");
+    expect(s.detail).toBeNull();
+    applyEvent(s, ev({ type: "seen", at: 6_000 }));
+    applyEvent(s, ev({ type: "compact", at: 7_000 }));
+    expect(deriveState(s)).toBe("idle");
+  });
+
+  it("a compaction outside a turn marks the session compacted until the next turn", () => {
+    const s = fresh();
+    applyEvent(s, ev({ type: "stop", at: 1_000, background: [] }));
+    applyEvent(s, ev({ type: "compact", at: 2_000 }));
+    expect(s.compactedAt).toBe(2_000);
+    applyEvent(s, ev({ type: "prompt_submit", at: 3_000, auto: false }));
+    expect(s.compactedAt).toBeNull();
+  });
+
+  it("a compaction during a turn does not mark the session compacted", () => {
+    const s = fresh();
+    applyEvent(s, ev({ type: "prompt_submit", at: 1_000, auto: false }));
+    applyEvent(s, ev({ type: "compact", at: 2_000 }));
+    applyEvent(s, ev({ type: "stop", at: 3_000, background: [] }));
+    expect(s.compactedAt).toBeNull();
+  });
+
+  it("a session file turning busy ends the compacted mark", () => {
+    const s = fresh();
+    applyFile(s, file({ status: "idle" }), 1);
+    applyEvent(s, ev({ type: "compact", at: 2 }));
+    applyFile(s, file({ status: "busy" }), 3);
+    expect(s.compactedAt).toBeNull();
+  });
+
   it("tool_start sets working with the tool as detail", () => {
     const s = fresh();
     applyEvent(

@@ -15,7 +15,7 @@ function windows(over: Partial<SetupEnv> = {}): SetupEnv {
   return {
     home,
     platform: "win32",
-    wsl: false,
+    distro: null,
     nodePath: node,
     copyNode: { version: "24.13.1" },
     reporterSource: SOURCE,

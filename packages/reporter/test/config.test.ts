@@ -17,7 +17,13 @@ describe("loadConfig", () => {
       hubUrl: null,
       tokenPath: join(home, ".vibetribe", "token"),
       previousStatusline: null,
+      distro: null,
     });
+  });
+
+  it.each([42, "", null])("reads %j as no distribution", (distro) => {
+    const loaded = loadConfig(home, files({ [cfgPath]: JSON.stringify({ distro }) }));
+    expect(loaded.distro).toBeNull();
   });
 
   it("reads hubUrl, tokenPath and previous statusline", () => {
@@ -25,6 +31,7 @@ describe("loadConfig", () => {
       hubUrl: "http://127.0.0.1:9",
       tokenPath: "/mnt/c/Users/H/.vibetribe/token",
       previousStatusline: { command: "ccusage", padding: 0 },
+      distro: "Ubuntu",
     };
     expect(loadConfig(home, files({ [cfgPath]: JSON.stringify(cfg) }))).toEqual(cfg);
   });
@@ -67,7 +74,13 @@ describe("loadConfig", () => {
       hubUrl: null,
       tokenPath: join(home, ".vibetribe", "token"),
       previousStatusline: null,
+      distro: null,
     });
+  });
+
+  it.each([42, "", null])("reads %j as no distribution", (distro) => {
+    const loaded = loadConfig(home, files({ [cfgPath]: JSON.stringify({ distro }) }));
+    expect(loaded.distro).toBeNull();
   });
 
   it("takes the default URL an earlier setup wrote as no explicit hub", () => {
@@ -80,7 +93,12 @@ describe("loadConfig", () => {
 describe("hubUrlOf", () => {
   const tokenPath = "/mnt/c/Users/H/.vibetribe/token";
   const portFile = "/mnt/c/Users/H/.vibetribe/port";
-  const config = (hubUrl: string | null) => ({ hubUrl, tokenPath, previousStatusline: null });
+  const config = (hubUrl: string | null) => ({
+    hubUrl,
+    tokenPath,
+    previousStatusline: null,
+    distro: null,
+  });
 
   it("an explicit hubUrl wins over the port file", () => {
     expect(hubUrlOf(config("http://127.0.0.1:9"), files({ [portFile]: "37710" }))).toBe(

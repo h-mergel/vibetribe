@@ -46,6 +46,8 @@ export interface SessionRecord {
   lastEventAt: number;
   /** when the user last saw it; null = never */
   seenAt: number | null;
+  /** when Claude compacted the conversation outside a turn (idle compaction); null again with the next turn */
+  compactedAt: number | null;
 }
 
 const STOP_DEDUPE_MS = 10_000;
@@ -83,6 +85,7 @@ export function newSession(
     createdAt: at,
     lastEventAt: at,
     seenAt: null,
+    compactedAt: null,
   };
 }
 
@@ -253,12 +256,15 @@ export function applyEvent(rec: SessionRecord, ev: CoreEvent): void {
       rec.title = ev.title;
       break;
     case "compact":
-      rec.phase = "working";
-      rec.detail = "Kompaktiert";
+      // Claude may compact after Stop with no event afterwards, so compaction alone never starts a
+      // turn; a manual /compact while idle turns the session file busy, which covers that case
+      if (rec.phase === "working") rec.detail = "Kompaktiert";
+      else rec.compactedAt = ev.at;
       break;
     case "session_end":
       return;
   }
+  if (rec.phase === "working") rec.compactedAt = null;
   startEpisodeIfAlarm(rec, before, ev.at);
 }
 
@@ -289,5 +295,6 @@ export function applyFile(rec: SessionRecord, info: SessionFileInfo, at: number)
     rec.phase = "working";
     rec.errorType = null;
   }
+  if (rec.phase === "working") rec.compactedAt = null;
   startEpisodeIfAlarm(rec, before, at);
 }

@@ -23,7 +23,7 @@ import {
 } from "./shared";
 import { statusRowYs } from "./status-layout";
 import { escapeXml, n, svgDoc, text } from "./svg";
-import { C, HEALTH, S, SAFE, STATES, STROKE, TINT } from "./theme";
+import { C, HEALTH, S, SAFE, STATES, STROKE, stateWord, TINT } from "./theme";
 
 /** Variant "compact": every mandatory content of the brief, 10 px margin (reference renderer). */
 
@@ -50,7 +50,7 @@ export function slot(m: SlotTile): string {
 
   /* header: glyph + state word (+ background badge) */
   out += glyph(st.glyph, col, { x: 10, y: 10, filled, tick: m.tick ?? 0 });
-  const word = m.state === "background" ? jobsWord(m) : st.word;
+  const word = m.state === "background" ? jobsWord(m) : stateWord(m, st.word);
   const wordX = 42;
   const wordMax = SAFE.max - wordX + 2; // 2 px: trailing side bearing of the last glyph
   const bgCount = m.bgCount ?? 0;

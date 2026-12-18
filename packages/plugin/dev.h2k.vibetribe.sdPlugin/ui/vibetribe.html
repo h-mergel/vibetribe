@@ -24,6 +24,10 @@
       section + section {
         margin-top: 14px;
       }
+      .sub {
+        display: block;
+        margin-top: 14px;
+      }
       button {
         margin: 4px 8px 0 0;
       }
@@ -77,6 +81,10 @@
       <p>Adds the same hooks to ~/.claude/settings.json inside WSL (with a backup); starts the distribution if it is stopped. Needs Node.js 20 or later there. Set up Windows first.</p>
       <button type="button" id="installWsl">Set up in WSL</button>
       <button type="button" id="removeWsl">Remove from WSL</button>
+      <strong class="sub">opencode in WSL</strong>
+      <p>A press on a session key opens it in opencode's web client. Enter the address you use in the browser and press Enter. Leave it empty and a press only marks the session seen.</p>
+      <label>Address <input type="text" id="ocWeb" placeholder="http://localhost:4096" spellcheck="false" /></label>
+      <p id="ocWebError" class="failed" hidden>Use an http or https address without a path</p>
     </section>
     <section id="gitlab">
       <label><input type="checkbox" id="glEnabled" /> <strong>GitLab pipelines</strong></label>
@@ -160,13 +168,14 @@
         let pending = null;
         const applyPending = () => {
           if (!pending) return;
-          const { preferPinned, enabled, origin } = pending;
+          const { preferPinned, enabled, origin, opencodeWeb } = pending;
           pending = null;
           const gitlab = { ...settings[GITLAB] };
           if (enabled !== undefined) gitlab.enabled = enabled;
           if (origin !== undefined) gitlab.origin = origin;
           settings = { ...settings };
           if (preferPinned !== undefined) settings[KEY] = preferPinned;
+          if (opencodeWeb !== undefined) settings[WEB] = opencodeWeb;
           if (enabled !== undefined || origin !== undefined) settings[GITLAB] = gitlab;
           socket.send(JSON.stringify({ event: "setGlobalSettings", context: uuid, payload: settings }));
         };
@@ -176,6 +185,29 @@
         };
         // only gitlab.enabled / gitlab.origin (and preferPinned) are ever written
         const writeGitlab = queueWrite;
+        const WEB = "opencodeWeb";
+        let shownWeb = "";
+        const currentWeb = () => pending?.opencodeWeb ?? settings[WEB] ?? "";
+        // the address as an http(s) origin without a path, or null
+        const parseWebOrigin = (text) => {
+          try {
+            const url = new URL(text);
+            const plain = url.pathname === "/" && !url.search && !url.hash && !url.username && !url.password;
+            return plain && (url.protocol === "http:" || url.protocol === "https:") ? url.origin : null;
+          } catch {
+            return null;
+          }
+        };
+        const commitWeb = () => {
+          const text = $("ocWeb").value.trim();
+          const origin = text === "" ? "" : parseWebOrigin(text);
+          $("ocWebError").hidden = origin !== null;
+          if (origin === null) return;
+          $("ocWeb").value = origin;
+          if (origin === currentWeb()) return;
+          queueWrite({ [WEB]: origin });
+          shownWeb = origin;
+        };
         const showSwitch = () => {
           $("glBody").hidden = !$("glEnabled").checked;
         };
@@ -305,6 +337,13 @@
           box.checked = settings[KEY] !== false;
           $("glEnabled").checked = settings[GITLAB]?.enabled === true;
           showSwitch();
+          const web = typeof settings[WEB] === "string" ? settings[WEB] : "";
+          if ($("ocWeb").value === shownWeb) $("ocWeb").value = web;
+          shownWeb = web;
+        };
+        $("ocWeb").onblur = commitWeb;
+        $("ocWeb").onkeydown = (e) => {
+          if (e.key === "Enter") commitWeb();
         };
         $("glEnabled").onchange = () => {
           showSwitch();

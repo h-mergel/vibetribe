@@ -30,10 +30,14 @@ export function requestOf(payload: unknown): SetupRequest | null {
   return SETUP_REQUESTS.find((s) => s === r) ?? null;
 }
 
-/** The status key's alert text comes from this error (deck `statusAlert`). */
-function setupError(state: SetupState): string | null {
-  if (state === "installed") return null;
-  return state === "missing" ? "Claude Code hooks not set up" : "Claude Code hooks need an update";
+/**
+ * The status key's alert text comes from this error (deck `statusAlert`). Hooks in WSL are optional,
+ * so only outdated ones count there.
+ */
+function setupError(host: SetupState, wsl: SetupState | null): string | null {
+  if (host === "missing") return "Claude Code hooks not set up";
+  if (host === "outdated") return "Claude Code hooks need an update";
+  return wsl === "outdated" ? "Claude Code hooks in WSL need an update" : null;
 }
 
 export interface SetupControllerDeps {
@@ -82,12 +86,18 @@ export class SetupController {
       this.#d.log(`setup state not read: ${String(err)}`);
       this.#state = "missing";
     }
-    const error = setupError(this.#state);
-    if (error === null) this.#d.hub.markOk(SETUP_SOURCE, this.#d.now());
-    else this.#d.hub.markError(SETUP_SOURCE, error);
+    this.#mark();
     this.#publish();
     if (this.#distro === null) void this.#findWsl();
     else void this.#readWslState(this.#distro);
+  }
+
+  /**
+   * Reads the WSL state again while it is not known: the distribution is often still stopped when
+   * the plugin starts. Meant to be called regularly.
+   */
+  retryWslState(): void {
+    if (this.#distro !== null && this.#wslState === null) void this.#readWslState(this.#distro);
   }
 
   async handle(payload: unknown): Promise<void> {
@@ -139,9 +149,16 @@ export class SetupController {
     } catch (err) {
       this.#d.log(`wsl setup state not read: ${String(err)}`);
     }
-    if (read !== this.#wslReads) return;
+    if (read !== this.#wslReads || state === this.#wslState) return;
     this.#wslState = state;
+    this.#mark();
     this.#publish();
+  }
+
+  #mark(): void {
+    const error = setupError(this.#state, this.#wslState);
+    if (error === null) this.#d.hub.markOk(SETUP_SOURCE, this.#d.now());
+    else this.#d.hub.markError(SETUP_SOURCE, error);
   }
 
   async #run(request: Exclude<SetupRequest, "refresh">): Promise<SetupResult> {

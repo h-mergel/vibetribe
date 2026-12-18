@@ -1,6 +1,6 @@
 import type { HostSnapshot } from "@vibetribe/core";
 import { DESKTOP_POLL_MS, type SessionSource } from "@vibetribe/hub";
-import type { HookEnvelope } from "@vibetribe/protocol";
+import type { HookEnvelope, OpencodeEnvelope } from "@vibetribe/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type RunningVibeTribe, startVibeTribe } from "../src/compose";
 import { defaultMk2Layout } from "../src/deck/keys";
@@ -102,6 +102,45 @@ async function start(opener: JumpOpener | undefined, clock: () => number) {
   // a slot press acts on the session its key showed: wait until the key shows it
   await until(() => text("mk2:1:0").includes(">Done<"));
   return { app: running, lines, stateOf, text };
+}
+
+const opencodeDone: OpencodeEnvelope = {
+  v: 1,
+  kind: "opencode",
+  source: { host: "wsl:Ubuntu", os: "wsl", distro: "Ubuntu", entrypoint: null },
+  instance: "p1",
+  replay: false,
+  items: [
+    {
+      session: { id: "ses_web1", cwd: "/home/h/webtool", title: null },
+      events: [
+        { type: "started", id: null },
+        { type: "done", id: null },
+      ],
+    },
+  ],
+};
+
+/** One opencode session in WSL, done and unseen, on slot mk2:1:0. */
+async function startOpencode(opener: JumpOpener) {
+  const surface = new MemorySurface();
+  const lines: string[] = [];
+  app = await startVibeTribe({
+    surface,
+    hub: { port: 0, token: "t", usage: null, sources: [] },
+    opener,
+    log: (l) => lines.push(l),
+    tickMs: 10,
+    maxFramesPerSecond: 100,
+  });
+  for (const k of defaultMk2Layout()) app.keyAppeared(k);
+  const running = app;
+  running.hub.hub.ingest(opencodeDone, Date.now());
+  const stateOf = () => running.hub.hub.state(Date.now()).sessions[0]?.state;
+  await until(() => stateOf() === "done_unseen");
+  const text = (id: string) => svgFromDataUrl(surface.images.get(id) ?? "") ?? "";
+  await until(() => text("mk2:1:0").includes("webtool"));
+  return { app: running, surface, lines, stateOf };
 }
 
 const desktopIdOf = (url: string): string => url.slice(url.lastIndexOf("/") + 1);
@@ -233,9 +272,11 @@ describe("startVibeTribe jumps", () => {
     expect(stateOf()).toBe("done_unseen");
   });
 
-  it("a session without a link shows 'No link' and is recorded as no_target", async () => {
+  it("a slot without a link shows 'No link', is recorded as no_target and marks the session seen", async () => {
     const { opener, urls } = recorder("opened");
     const { app: a, lines, text } = await start(opener, Date.now);
+    const cliState = () =>
+      a.hub.hub.state(Date.now()).sessions.find((s) => s.key.sessionId === "cli-1")?.state;
     a.hub.hub.ingest(stop("wsl:Ubuntu", "cli-1", "/home/h/clitool"), Date.now());
     // s1 keeps slot 1, the new session takes slot 2
     await until(() => text("mk2:1:1").includes("clitool"));
@@ -243,6 +284,7 @@ describe("startVibeTribe jumps", () => {
     await until(() => text("mk2:1:1").includes("No link"));
     expect(urls).toEqual([]);
     expect(lines).toContain("jump: wsl:Ubuntu/cli-1 (WSL) has no jump target");
+    expect(cliState()).toBe("idle");
     const mirror = (await (await fetch(`http://127.0.0.1:${a.port}/debug/keys.json`)).json()) as {
       jumps: unknown[];
     };
@@ -292,5 +334,47 @@ describe("startVibeTribe jumps", () => {
     focus.set(jumped, t0 + 2_000);
     await poll();
     expect(stateOf(jumped)).toBe("done_unseen");
+  });
+});
+
+describe("startVibeTribe opencode web jumps", () => {
+  const web4096 = "http://localhost:4096/server/aHR0cDovL2xvY2FsaG9zdDo0MDk2/session/ses_web1";
+
+  it("a WSL opencode session opens in the web client and is seen", async () => {
+    const { opener, urls } = recorder("opened");
+    const { app: a, surface, stateOf } = await startOpencode(opener);
+    a.setOpencodeWeb("http://localhost:4096");
+    a.press("mk2:1:0", "short");
+    await until(() => stateOf() === "idle");
+    expect(surface.urls).toEqual([web4096]);
+    expect(urls).toEqual([]);
+    const mirror = (await (await fetch(`http://127.0.0.1:${a.port}/debug/keys.json`)).json()) as {
+      jumps: { url: string; result: string }[];
+    };
+    expect(mirror.jumps).toMatchObject([{ url: web4096, result: "opened" }]);
+  });
+
+  it("a changed address is used by the next press", async () => {
+    const { opener } = recorder("opened");
+    const { app: a, surface, stateOf } = await startOpencode(opener);
+    a.setOpencodeWeb("http://localhost:4096");
+    a.press("mk2:1:0", "short");
+    await until(() => stateOf() === "idle");
+    a.setOpencodeWeb("http://localhost:5000");
+    a.press("mk2:1:0", "short");
+    await until(() => surface.urls.length === 2);
+    const server = Buffer.from("http://localhost:5000", "utf8").toString("base64url");
+    expect(surface.urls[1]).toBe(`http://localhost:5000/server/${server}/session/ses_web1`);
+  });
+
+  it("switching the address logs on and off, never the address", async () => {
+    const { opener } = recorder("opened");
+    const { app: a, lines } = await startOpencode(opener);
+    a.setOpencodeWeb("http://localhost:4096");
+    a.setOpencodeWeb("http://localhost:4096");
+    a.setOpencodeWeb(null);
+    const switches = lines.filter((l) => l.startsWith("opencode web client"));
+    expect(switches).toEqual(["opencode web client: on", "opencode web client: off"]);
+    expect(lines.filter((l) => l.includes("4096"))).toEqual([]);
   });
 });

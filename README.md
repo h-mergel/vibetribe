@@ -68,7 +68,7 @@ Every state is **triple-coded** – color, a distinct shape and a word – so it
 | **Limited** | rate limited / overloaded | calm |
 | **Working** | a tool or subagent is running | moving dot |
 | **n jobs** | background jobs (shell, subagent) | calm, survives a plugin restart |
-| **Idle** | waiting quietly | calm |
+| **Idle** | waiting quietly; says **Compact** after Claude compacted the conversation in the background, until your next message | calm |
 | **Offline** | remote session without a signal (90 s) | dashed, removed after 210 s |
 
 The origin is always in the bottom right: `WIN`, `WSL`, `MAC` or `REM`; for an [opencode](#opencode-optional) session it stands in a light box. Waiting time reads `42 s`, `3 min`, `1:05 h`, `12 h`.
@@ -125,9 +125,9 @@ VibeTribe also shows the sessions of [opencode](https://opencode.ai) 2, on the s
 
 1. Install opencode and start it once.
 2. In the settings of any VibeTribe key, click **Set up hooks** or **Update hooks**. If opencode is there, this also adds VibeTribe's plugin to it (`~/.config/opencode/plugins/vibetribe.js`). For opencode in WSL, click **Set up in WSL**.
-3. Restart opencode. A key appears as soon as you send something.
+3. Restart opencode, its background server too: `opencode service restart`, or your own service if one starts it (e.g. `sudo systemctl restart opencode`). A key appears as soon as you send something.
 
-- **A press** opens the session in opencode Desktop. Sessions in WSL have no jump yet (`No link`).
+- **A press** opens the session in opencode Desktop. For a session in WSL, enter the address of opencode's web client (e.g. `http://localhost:4096`, as you use it in the browser) under **opencode in WSL** in the WSL part of any VibeTribe key's settings; that part appears once VibeTribe has found WSL. A press then opens the session in your browser, in a new tab each time. The inbox key doesn't open tabs; it shows `No link` for these sessions. Without an address, the key says `No link` and the session counts as seen.
 - **A key leaves** when you delete or archive its session, about 35 s after opencode quits, or after 30 min in which nothing ran, waited for you or stood unseen. opencode doesn't report closed windows.
 - **What the plugin reports:** state, tool names, session title and working folder, to the hub on your own machine – never prompts or content. If VibeTribe isn't running, nothing happens.
 - **Limits** stay Claude's: opencode has no counterpart to the 5-hour and weekly limit.
@@ -191,7 +191,7 @@ Architecture: ports & adapters, dependencies point inward only (`plugin → rend
 
 - Windows 10 or later (tested on Windows 11), optionally WSL2 with any distribution, or macOS 13 or later (tested on macOS 26, Apple silicon)
 - Stream Deck app 7.1 or later (tested with 7.6) and a **Stream Deck MK.2**
-- Claude Code signed in; on Windows with `claude.exe` on your `PATH`, on a Mac in `~/.local/bin` (the native installer), `~/.claude/local`, `/opt/homebrew/bin` or `/usr/local/bin`. Claude Desktop alone isn't enough for limits and remote sessions
+- Claude Code signed in; on Windows the copy inside Claude Desktop is enough, on a Mac `claude` must be in `~/.local/bin` (the native installer), `~/.claude/local`, `/opt/homebrew/bin` or `/usr/local/bin`. Limits and remote sessions need [one sign-in](#sign-in) of their own, even if you are signed in to Claude Desktop
 - For sessions in WSL: Node.js 20 or later inside WSL, on the login `PATH` (`~/.profile`) – older `apt` packages (Ubuntu 22.04: 12, 24.04: 18) are too old
 - Only to build from source: Node.js ≥ 24 and pnpm 10.33
 
@@ -203,11 +203,11 @@ Architecture: ports & adapters, dependencies point inward only (`plugin → rend
 1. Install [VibeTribe from the Elgato Marketplace](https://marketplace.elgato.com/product/vibetribe-823b820e-a42b-4b75-8c65-a1045c7053ec) (free), or open the **Marketplace** in the Stream Deck app and search for **VibeTribe**. A new version can take some days to pass Elgato's review; until then, install [from source](#install-from-source) to use it.
 2. Drag the action **VibeTribe** from the category of the same name onto your main screen. A press opens the ready-made profile with all the keys, so you don't have to place them one by one. The app may ask you to confirm the profile on that first press. Prefer your own layout? Drag Status, Inbox, 5h, Week, Extra and as many Session slots as you like instead (see [Layout and keys](#layout-and-keys)).
 3. Click the VibeTribe key in the Stream Deck app. Under **Claude Code hooks**, click **Set up hooks**. Until you do, the status key shows `Setup`. On a Mac this is the only step: there is no WSL section.
-4. Sessions in WSL (Windows only)? Click **Set up in WSL** in the same place (it appears once VibeTribe has found your default WSL distribution). It needs Node.js 20 or later inside WSL; if it is missing or too old, the settings say so.
+4. Sessions in WSL (Windows only)? Click **Set up in WSL** in the same place (it appears once VibeTribe has found your default WSL distribution). It needs Node.js 20 or later inside WSL; if it is missing or too old, the settings say so. Node.js from nvm or fnm is usually not on that `PATH`; run this in WSL once: `sudo ln -s "$(readlink -f "$(command -v node)")" /usr/local/bin/node`. After an update of VibeTribe, look here again: WSL has its own button, **Update in WSL**.
 
 Your Claude settings stay untouched until that click. Setup adds 15 hook events and a statusline passthrough to `~/.claude/settings.json` – with a backup next to it (`settings.json.vibetribe-<time>.bak`), atomically and idempotently; other entries and your own statusline keep working. It also writes the reporter (`reporter.mjs`) and a copy of Stream Deck's Node.js that runs it (`node-<version>.exe`, about 90 MB) to `%USERPROFILE%\.vibetribe` – on a Mac `node-<version>` in `~/.vibetribe` – because Stream Deck's own Node.js moves with every app update. On a Mac, setup refuses a home folder whose path contains `"`, `$`, `` ` `` or `\` and changes nothing. Claude Code sessions report to VibeTribe as soon as they pick up the new settings; restart a session that stays missing.
 
-After a plugin update the status key may show `Setup` again: click **Update hooks**. Everyone sees this once after updating to version 1.3.
+After a plugin update the status key may show `Setup` again: click **Update hooks**, then **Update in WSL** if you set up WSL too. Everyone sees this once after updating to version 1.3 or 1.3.3.
 
 **On a Mac** the limits, remote sessions and an optional GitLab token come from your login keychain. VibeTribe never shows a keychain dialog: while the keychain is locked, the limit keys and remote sessions show `Sign in` until you unlock it. A password prompt you see then comes from Claude Code itself, not from VibeTribe.
 
@@ -336,23 +336,19 @@ The limit keys and remote sessions need Claude Code's own login; VibeTribe has n
 1. Confirm in the browser that opens.
 2. If the window asks for a code, paste the one the browser shows.
 
-The limits return within half a minute. Without `claude.exe` (see below) the key opens this section instead; then run `claude auth login` in PowerShell yourself (on a Mac in Terminal). Run the same command in WSL only if you use the CLI there.
+The limits return within half a minute. If the key opens this section instead, VibeTribe found no `claude` (see below): install Claude Code, then press the key again (on a Mac, restart the Stream Deck app first). Run the same command in WSL only if you use the CLI there.
 
-If PowerShell doesn't know `claude`, install Claude Code first; signing in to Claude Desktop isn't enough.
+Being signed in to Claude Desktop isn't enough: its login is separate, and VibeTribe can't read it.
 
 A login lasts about four weeks. In its last three days the 5h and Week keys show `Login 3d`, `Login 5h` and so on in amber; pressing one signs in again right away, before anything goes down.
 
-Within the login, the access token expires after a few hours. VibeTribe never renews it itself: about once an hour it asks the Claude Code CLI on Windows to do it, without a model call and without a visible session. For that, the plugin has to find the CLI. Check in PowerShell:
+Within the login, the access token expires after a few hours. VibeTribe never renews it itself: about once an hour it asks the Claude Code CLI on Windows to do it, without a model call and without a visible session. For that, the plugin has to find a `claude.exe`. It looks in this order, again each time it needs one:
 
-```powershell
-where.exe claude
-```
+1. on the `PATH`
+2. in `%USERPROFILE%\.local\bin` (the native installer)
+3. inside Claude Desktop, which brings its own copy
 
-One line must end in `claude.exe`. These are not enough, and the limit keys fall back to `Sign in` once the login expires:
-
-- Claude Code only in WSL or only Claude Desktop
-- an npm install, which puts only `claude.cmd` on the `PATH`
-- a `claude.exe` whose folder isn't on the `PATH` (the native installer uses `%USERPROFILE%\.local\bin`)
+Claude Code only in WSL, or only from npm (`claude.cmd`), isn't enough: the limit keys fall back to `Sign in` once the login expires.
 
 On a Mac the plugin doesn't see your shell's `PATH`; it looks for `claude` in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` and `/usr/local/bin`. Without one of those, the limit keys fall back to `Sign in` once the login expires. Each press on `Sign in` writes `~/.vibetribe/sign-in.command` and opens it in Terminal. While your keychain is locked, the limit keys show `Sign in` too: unlock it (log in to your Mac) and the values come back; Claude Code itself may ask for your password.
 
@@ -365,12 +361,12 @@ On a Mac the plugin doesn't see your shell's `PATH`; it looks for `claude` in `~
 | Pins or "opened in Claude Desktop" stopped working | Claude Desktop changed its files with an update | `plugin.log` has a `drift:` line naming what moved; please open an issue. From source, `pnpm drift` checks every assumption |
 | An alert triangle on the VibeTribe key | No ready-made profile for this device (it exists for 15-key Stream Deck hardware only), or the request could not be sent | Place the keys yourself; `plugin.log` names the reason |
 | A red or amber frame on the VibeTribe key | Same problem the status key reports (red: `Setup`, `Port in use`, a source that is down; amber: stale data) | Open the ready-made profile and read the status key |
-| `Setup` on the status key | Claude Code's hooks are not set up yet, or they are older than the plugin | Click a VibeTribe key in the Stream Deck app, then **Set up hooks** or **Update hooks** |
+| `Setup` on the status key | Claude Code's hooks are not set up yet, or they are older than the plugin, on Windows, in WSL or on your Mac | Click a VibeTribe key in the Stream Deck app, then **Set up hooks** or **Update hooks**; if it stays, **Update in WSL** |
 | `No token` on the status key | The plugin could not create `%USERPROFILE%\.vibetribe\token` (on a Mac `~/.vibetribe/token`) | See `plugin.log`; check that the folder is writable |
-| `Sign in` on the limit keys or the status key | The Claude login is missing or expired; on a Mac also a locked keychain | Press a limit key and confirm in the browser ([Sign in](#sign-in)). If it keeps coming back, run `where.exe claude`: it must list a `claude.exe`, or VibeTribe can't renew the login ([Sign in](#sign-in) explains why). On a Mac, unlock the keychain and check that `claude` is in one of the folders [Sign in](#sign-in) lists |
+| `Sign in` on the limit keys or the status key | The Claude login is missing or expired; on a Mac also a locked keychain | Press a limit key and confirm in the browser ([Sign in](#sign-in)). If it keeps coming back, VibeTribe finds no `claude.exe` and can't renew the login ([Sign in](#sign-in) lists where it looks). On a Mac, unlock the keychain and check that `claude` is in one of the folders [Sign in](#sign-in) lists |
 | `Login 2d` in amber on 5h and Week | The login runs out in that time | Press the key and sign in again ([Sign in](#sign-in)) |
 | `As of 14:32` | The last usage data is older than 15 min | Usually temporary; short-press the key to refresh (at most every 120 s) |
-| A slot shows `No link` | The session has no deep link (e.g. CLI in a terminal) | Expected – only sessions Claude Desktop knows can be opened |
+| A slot shows `No link` | The session has no deep link (e.g. CLI in a terminal) | Expected – only sessions Claude Desktop or opencode Desktop knows can be opened, and opencode sessions in WSL once the web client's address is set ([opencode](#opencode-optional)). The press still marks the session seen |
 | `GitLab off` on a pipeline key | The switch **GitLab pipelines** is off | Turn it on in the settings of any VibeTribe key ([GitLab pipelines](#gitlab-pipelines-optional)). **Remove token** also switches it off |
 | `Set token` on the pipeline keys | No token is saved, GitLab rejected it, or the saved one was bound to another address; on a Mac also a keychain that was locked when the plugin started | Save a token with the scope `read_api`. If the keys show `Set token` again right after saving, the token lacks `read_api` or has expired: create a new one. On a Mac, after unlocking, change a GitLab setting or restart the plugin |
 | `Not found` on a pipeline key | GitLab does not know that project for your token (renamed, moved, or no access) | Remove it in the settings and add it again with its current path. The other projects keep running |
@@ -379,6 +375,7 @@ On a Mac the plugin doesn't see your shell's `PATH`; it looks for `claude` in `~
 | The pipeline keys stay empty and the settings show `TLS error` | The GitLab server's certificate (often a company certificate) is not trusted by Stream Deck's Node.js ([limits](#gitlab-pipelines-optional)) | Not solvable in the plugin yet |
 | Pipeline keys pause for a moment while several Claude sessions breathe | Claude keys have first claim on the frame budget | Expected; they catch up |
 | Sessions from WSL are missing | WSL is not set up, or your sessions run in another distribution | Click **Set up in WSL**; VibeTribe follows your default distribution (`wsl -l -v`, marked `*`), or set `VIBETRIBE_WSL_DISTRO` |
+| opencode sessions are missing | opencode hasn't loaded VibeTribe's plugin yet, or it is opencode 1 | Set up or update the hooks where opencode runs (for WSL: **Set up in WSL** or **Update in WSL**). Then restart opencode with its background server ([opencode](#opencode-optional)) and send something |
 
 Hold the status key to open the debug page at `http://127.0.0.1:<port>/debug` (the port is in `%USERPROFILE%\.vibetribe\port`, on a Mac `~/.vibetribe/port`, usually `43710`); logs are in `%APPDATA%\vibetribe\logs\`, on a Mac in `~/Library/Application Support/vibetribe/logs/`.
 

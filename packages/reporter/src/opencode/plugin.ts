@@ -19,7 +19,7 @@ const shared = globalThis as { [KEY]?: Setup };
 
 function setup(ctx: Parameters<Setup>[0]): ReturnType<Setup> {
   shared[KEY] ??= createSetup({
-    host: detectHost(process.platform, process.env, hostname()),
+    host: detectHost(process.platform, process.env, hostname(), loadConfig(homedir()).distro),
     instance: `${process.pid}-${Math.random().toString(36).slice(2, 10)}`,
     post,
   });

@@ -49,7 +49,7 @@ describe("manifest", () => {
     );
     expect(manifest.Actions).toHaveLength(Object.keys(ACTION_UUIDS).length);
     expect(new Set(manifest.Actions.map((a) => a.UUID)).size).toBe(manifest.Actions.length);
-    expect(manifest.Version).toBe("1.3.0.0");
+    expect(manifest.Version).toBe("1.3.3.0");
     expect(manifest.Author).toBe("h2k.dev");
     expect(manifest.URL).toBe("https://github.com/h-mergel/vibetribe");
     expect(manifest.SupportURL).toBe("https://github.com/h-mergel/vibetribe/issues");
@@ -96,8 +96,10 @@ describe("property inspector", () => {
 
   it("works offline: nothing loads from elsewhere; the only links are the socket and the setup help", () => {
     expect(html).not.toMatch(/\b(src|href)\s*=/);
-    // the default GitLab address is only a hint in the address field, never loaded
-    const links = (html.match(/\w+:\/\/[\w./#-]+/g) ?? []).filter(
+    // the example addresses are only hints in the address fields, never loaded
+    const placeholder = 'placeholder="http://localhost:4096"';
+    expect(html).toContain(placeholder);
+    const links = (html.replace(placeholder, "").match(/\w+:\/\/[\w./#-]+/g) ?? []).filter(
       (u) => u !== "https://gitlab.com",
     );
     expect(links).toEqual([

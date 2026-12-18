@@ -18,6 +18,7 @@ paths:
 - Cloud sessions: `REMOTE_ENVIRONMENT_KINDS` in `remote/api.ts` (default `["bridge"]`, `"all"` shows every kind).
 - Bridge ids of local sessions are held by `LocalBridges` (`remote/local-bridges.ts`), not `hub.ts`.
 - Token refresh only through `claude -p /cost` (`REFRESH_ARGS` in `usage/refresh.ts`), never a model call. Each attempt logs `token refresh: ok` or `token refresh: no change`.
+- Windows: `findClaudeWindows` runs again before each sign-in and refresh (ADR 0017); never keep its path, Claude Desktop's copy moves with every update.
 - On a Mac never read the keychain (and never start `claude`) without the lock check (`KeychainCredentials`), or macOS shows a password dialog.
 
 ## Ports

@@ -24,6 +24,16 @@ const base: SessionView = {
   hostSessionId: "local_x",
   bridgeSessionId: null,
 };
+describe("compacted sessions", () => {
+  const ctx = { now: 0, animated: false };
+  it("pass the mark on only when idle", () => {
+    expect(slotTile({ ...base, compacted: true }, ctx).compacted).toBe(true);
+    expect(slotTile(base, ctx).compacted).toBeUndefined();
+    const done = { ...base, state: "done_unseen" as const, episodeSince: 0, episodeSeen: false };
+    expect(slotTile({ ...done, compacted: true }, ctx).compacted).toBeUndefined();
+  });
+});
+
 const permission = {
   ...base,
   state: "needs_permission" as const,

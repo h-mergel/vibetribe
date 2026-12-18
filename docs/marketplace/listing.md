@@ -1,6 +1,6 @@
 # VibeTribe – Marketplace listing
 
-Texts for the Elgato Maker Console (organisation **h2k.dev**, price: free). Media: `pnpm plugin:pack` writes the thumbnail, the gallery images and the app icon to `dist/marketplace/`.
+Texts for the Elgato Maker Console (organisation **h2k.dev**, price: free). The long description may have at most 4000 characters there. Media: `pnpm plugin:pack` writes the thumbnail, the gallery images and the app icon to `dist/marketplace/`.
 
 ## Name
 
@@ -8,20 +8,20 @@ VibeTribe
 
 ## Short description
 
-All your Claude Code sessions on one deck: who needs you, for how long – one press takes you there.
+All your Claude Code and opencode sessions on one deck: who needs you, for how long – one press takes you there.
 
 ## Long description
 
-Running several Claude Code sessions at once? VibeTribe shows each one on its own key: whether it waits for your approval, has a question, hit an error or is done – and for how long. One press opens the session in Claude Desktop; the inbox key cycles through everything that is waiting.
+Running several Claude Code or opencode sessions at once? VibeTribe shows each one on its own key: whether it waits for your approval, has a question, hit an error or is done – and for how long. One press opens the session in Claude Desktop or opencode Desktop; the inbox key cycles through everything that is waiting.
 
 - Sessions from Windows, WSL or your Mac, the Code tab in Claude Desktop and Remote Control sessions on other machines
-- Sessions of opencode 2 as well, if you use it: next to your Claude Code sessions, with `WIN`, `WSL` or `MAC` in a light box
-- Calm until you are needed: only sessions that need you get a thick frame; a new request breathes briefly
-- One live key for your main screen: a circle of dots shows who is waiting and how many; a press opens the ready-made VibeTribe profile, and its Back key returns you
+- opencode 2 sessions on the same keys, with their origin in a light box; not yet tested on a Mac; in WSL they open in the web client at your address
+- Calm until you are needed: only sessions that need you get a thick frame
+- One live key for your main screen: a circle of dots shows how many are waiting; a press opens the ready-made VibeTribe profile
 - Your 5-hour limit and weekly limit with a pace marker, and extra usage against your monthly cap
-- Every state in color, shape and word, so it works without color vision too
-- Optional, off by default: your GitLab™ pipelines with their own live key. Failed pipelines breathe red until you have seen them; a press opens the first failed job
-- An API Credits key that opens the Claude platform dashboard with your API credit balance
+- Every state in color, shape and word
+- Optional, off by default: your GitLab™ pipelines with their own live key. A press opens the first failed job
+- An API Credits key that opens your credit balance in the Claude platform dashboard
 - Local: the plugin is its own hub on 127.0.0.1. No telemetry, no prompts leave your machine
 
 **Setup:** after installing, drag the VibeTribe key onto your main screen, click it in the Stream Deck app and choose "Set up hooks". Your Claude settings stay untouched until that click, and installing never switches your profile.
@@ -31,12 +31,12 @@ Running several Claude Code sessions at once? VibeTribe shows each one on its ow
 - Reads Claude Code's local session files and hook events (event names, times, tool names, working folder – never your prompts or code). From Claude Desktop it reads the list of pinned sessions and, from its session files, when you last opened a session.
 - Reads your Claude Code login (OAuth token; on a Mac from the login keychain, only while it is unlocked, never with a dialog) to ask Anthropic for your usage limits and your list of remote sessions; it never stores the token. When the login has expired, it may run your own `claude` CLI (`claude -p /cost`, no model call) so Claude Code refreshes its login.
 - On your click only: adds its hooks and a statusline passthrough to `~/.claude/settings.json` (with a backup) and writes its reporter plus a copy of Stream Deck's Node.js (about 90 MB) to `%USERPROFILE%\.vibetribe` (on a Mac `~/.vibetribe`). "Remove hooks" takes the hooks out again; delete that folder to remove the files too.
-- If opencode is on your computer, the same click adds a small plugin to it (`~/.config/opencode/plugins/vibetribe.js`), and "Remove hooks" deletes it. It tells VibeTribe what each opencode session is doing: state, tool names, session title and working folder – never your prompts or code.
+- If opencode is installed, the same click adds a small plugin to it (`~/.config/opencode/plugins/vibetribe.js`); "Remove hooks" deletes it. It reports state, tool names, title and working folder – never prompts or code.
 - Runs a small HTTP server on 127.0.0.1 only, protected by a token.
 - Only if you switch on GitLab pipelines: asks the one GitLab address you set for your pipelines, over HTTPS with your own personal access token (scope `read_api`). The token is stored encrypted with Windows DPAPI in `%USERPROFILE%\.vibetribe`, on a Mac in your login keychain; it is never logged and never sent anywhere else.
-- Uses interfaces of Claude Code and Claude Desktop that are not documented; an update of either can break parts of VibeTribe until it is updated.
+- Uses undocumented interfaces of Claude Code and Claude Desktop; an update of either can break parts of VibeTribe until it is updated.
 
-**Requirements:** Windows 10 or later or macOS 13 or later, Stream Deck app 7.1 or later, a Stream Deck MK.2 (other models work, but are not designed for), Claude Code signed in; limits and remote sessions need the `claude` CLI (Claude Desktop alone isn't enough). Sessions in WSL need Node.js 20 or later inside WSL. On a Mac, VibeTribe finds `claude` in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` or `/usr/local/bin`.
+**Requirements:** Windows 10 or later or macOS 13 or later, Stream Deck app 7.1 or later, a Stream Deck MK.2 (other models work, but are not designed for), Claude Code; limits and remote sessions need a sign-in through the `claude` CLI (on Windows the copy inside Claude Desktop is enough). Sessions in WSL need Node.js 20 or later inside WSL. On a Mac, VibeTribe finds `claude` in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` or `/usr/local/bin`.
 
 VibeTribe is an independent open-source project (MIT) and is not affiliated with, endorsed or sponsored by Anthropic, the makers of opencode or GitLab Inc. Claude and Claude Code are trademarks of Anthropic. GITLAB is a trademark of GitLab Inc. in the United States and other countries and regions.
 
@@ -44,6 +44,7 @@ VibeTribe is an independent open-source project (MIT) and is not affiliated with
 
 - Website: https://github.com/h-mergel/vibetribe
 - Support: https://github.com/h-mergel/vibetribe/issues
+- Additional link, "Buy me a coffee": https://ko-fi.com/h2kdev
 
 ## Category
 
@@ -52,6 +53,23 @@ Developer Tools
 ## Platform
 
 Windows and macOS.
+
+## Release notes 1.3.3.0
+
+- Sign-in on Windows now works with Claude Desktop alone: VibeTribe also finds the `claude` that Claude Desktop brings along, so a press on "Sign in" opens the login window instead of the instructions.
+- opencode in WSL: sessions now show when opencode runs as a background service, for example with a web client.
+- The status key shows "Setup" also when the hooks in WSL are older than the plugin.
+- New word "Compact": when Claude compacts the conversation of an idle session in the background, its key says "Compact" in grey instead of "Idle". Nothing to do; it goes away with your next message.
+- After this update the status key shows "Setup" once. Open the key settings and click "Update hooks"; if you set up WSL too, then click "Update in WSL". If you use opencode, restart it afterwards, its background server too.
+
+## Release notes 1.3.2.0
+
+- New word "Compact": when Claude compacts the conversation of an idle session in the background, its key says "Compact" in grey instead of "Idle". Nothing to do: Claude is not working there, and the word goes away with your next message. It also stays when Stream Deck restarts the plugin, for example after you unlock Windows.
+- No "Update hooks" needed.
+
+## Release notes 1.3.1.0
+
+- A session no longer stays on "Working" after Claude compacts the conversation at the end of a turn. No "Update hooks" needed.
 
 ## Release notes 1.3.0.0
 

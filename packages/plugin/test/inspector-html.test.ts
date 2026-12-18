@@ -49,7 +49,7 @@ type PluginMsg = {
   setup?: string;
   gitlab?: { type: string; token?: string; path?: string; id?: number };
 };
-type Settings = { preferPinned?: boolean; gitlab?: Record<string, unknown> };
+type Settings = { preferPinned?: boolean; gitlab?: Record<string, unknown>; opencodeWeb?: string };
 
 function page(action: string, actionInfoPayload: object = {}) {
   const els = new Map<string, FakeEl>();
@@ -477,5 +477,95 @@ describe("property inspector GitLab section", () => {
   it("loads no external resources", () => {
     expect(HTML).not.toMatch(/<(script|link|img|iframe)[^>]*\s(src|href)=/i);
     expect(HTML).not.toMatch(/url\(\s*["']?https?:/i);
+  });
+});
+
+describe("property inspector opencode web address", () => {
+  const loaded: Settings = {
+    preferPinned: false,
+    gitlab: { enabled: true, origin: "https://gitlab.com" },
+    opencodeWeb: "http://localhost:4096",
+  };
+  const ready = (s: Settings = loaded) => {
+    const p = page("dev.h2k.vibetribe.slot");
+    p.reply(s);
+    return p;
+  };
+
+  it("sits in the WSL section", () => {
+    expect(HTML).toMatch(
+      /<section id="wsl"[\s\S]*id="ocWeb"[\s\S]*<\/section>\s*<section id="gitlab"/,
+    );
+    expect(HTML).toMatch(
+      /<strong class="sub">opencode in WSL<\/strong>\s*<p>[^<]+<\/p>\s*<label>Address <input type="text" id="ocWeb"/,
+    );
+    expect(HTML).toContain("Leave it empty and a press only marks the session seen.");
+    expect(HTML).toMatch(/\.sub \{\s*display: block;\s*margin-top: 14px;/);
+  });
+
+  it("the opencode web address is saved as an origin", () => {
+    const p = ready({ preferPinned: false, gitlab: loaded.gitlab });
+    p.el("ocWeb").value = "http://localhost:4096/";
+    p.el("ocWeb").onblur?.();
+    p.reply({ preferPinned: false, gitlab: loaded.gitlab });
+    expect(p.globalWrites().at(-1)).toEqual({
+      preferPinned: false,
+      gitlab: loaded.gitlab,
+      opencodeWeb: "http://localhost:4096",
+    });
+    expect(p.el("ocWebError").hidden).toBe(true);
+  });
+
+  it("Enter saves too", () => {
+    const p = ready({ preferPinned: false });
+    p.el("ocWeb").value = "https://oc.example.com";
+    p.el("ocWeb").onkeydown?.({ key: "Enter" });
+    p.reply({ preferPinned: false });
+    expect(p.globalWrites().at(-1)?.opencodeWeb).toBe("https://oc.example.com");
+  });
+
+  it("an empty field switches the web jump off", () => {
+    const p = ready();
+    p.el("ocWeb").value = "";
+    p.el("ocWeb").onblur?.();
+    p.reply(loaded);
+    expect(p.globalWrites().at(-1)?.opencodeWeb).toBe("");
+  });
+
+  it("a path is refused and nothing is written", () => {
+    const p = ready();
+    p.el("ocWeb").value = "http://localhost:4096/x";
+    p.el("ocWeb").onblur?.();
+    expect(p.el("ocWebError").hidden).toBe(false);
+    expect(p.globalWrites()).toEqual([]);
+    p.el("ocWeb").value = "ftp://localhost";
+    p.el("ocWeb").onblur?.();
+    expect(p.globalWrites()).toEqual([]);
+  });
+
+  it("the saved address is shown", () => {
+    const p = ready();
+    expect(p.el("ocWeb").value).toBe("http://localhost:4096");
+  });
+
+  it("a settings reply does not overwrite typing", () => {
+    const p = ready();
+    p.el("ocWeb").value = "http://localhost:5";
+    p.reply(loaded);
+    expect(p.el("ocWeb").value).toBe("http://localhost:5");
+  });
+
+  it("an unchanged address writes nothing", () => {
+    const p = ready();
+    p.el("ocWeb").onblur?.();
+    p.el("ocWeb").value = "http://localhost:4096/";
+    p.el("ocWeb").onblur?.();
+    expect(p.globalWrites()).toEqual([]);
+  });
+
+  it("a later reply without the setting clears the field it showed", () => {
+    const p = ready();
+    p.reply({ preferPinned: false });
+    expect(p.el("ocWeb").value).toBe("");
   });
 });

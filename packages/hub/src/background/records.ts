@@ -2,6 +2,7 @@ import {
   type BackgroundKind,
   type BackgroundRecord,
   type BackgroundTask,
+  type CompactedMark,
   type HostSnapshot,
   keyOf,
 } from "@vibetribe/core";
@@ -20,6 +21,8 @@ export const BACKGROUND_REFRESH_MS = 10 * 60_000;
 export interface BackgroundFile {
   savedAt: number;
   records: SavedRecord[];
+  /** Sessions Claude compacted outside a turn; absent when there are none. */
+  compacted?: CompactedMark[];
 }
 
 /**
@@ -44,7 +47,13 @@ export function serializeBackgrounds(file: BackgroundFile): string {
     tasks: r.tasks.map((t) => ({ id: t.id, kind: t.kind })),
     savedAt: r.savedAt,
   }));
-  return JSON.stringify({ v: 1, savedAt: file.savedAt, sessions });
+  const compacted = file.compacted?.map((m) => ({ ...m.key, at: m.at }));
+  return JSON.stringify({
+    v: 1,
+    savedAt: file.savedAt,
+    sessions,
+    ...(compacted?.length ? { compacted } : {}),
+  });
 }
 
 const isText = (v: unknown): v is string => typeof v === "string" && v.length > 0;
@@ -69,6 +78,11 @@ function recordOf(v: unknown): SavedRecord | null {
   return record;
 }
 
+function markOf(v: unknown): CompactedMark | null {
+  if (!isObj(v) || !isText(v.host) || !isText(v.sessionId) || !isFiniteNumber(v.at)) return null;
+  return { key: { host: v.host, sessionId: v.sessionId }, at: v.at };
+}
+
 /**
  * Untrusted file content → the saved jobs; null when it is no readable version-1 file. Single
  * unreadable entries are skipped.
@@ -83,7 +97,10 @@ export function parseBackgrounds(text: string): BackgroundFile | null {
   if (!isObj(raw) || raw.v !== 1 || !isFiniteNumber(raw.savedAt) || !Array.isArray(raw.sessions))
     return null;
   const records = raw.sessions.map(recordOf).filter((r): r is SavedRecord => r !== null);
-  return { savedAt: raw.savedAt, records };
+  const compacted = (Array.isArray(raw.compacted) ? raw.compacted : [])
+    .map(markOf)
+    .filter((m): m is CompactedMark => m !== null);
+  return { savedAt: raw.savedAt, records, ...(compacted.length > 0 ? { compacted } : {}) };
 }
 
 /**

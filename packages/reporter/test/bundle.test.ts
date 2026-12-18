@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { opencodePluginSource } from "../build.mjs";
 
 const pkg = fileURLToPath(new URL("..", import.meta.url));
 const bundle = join(pkg, "dist", "reporter.mjs");
@@ -179,6 +180,67 @@ describe("reporter bundle", () => {
     expect(r.status).toBe(0);
     expect(received).toBe(1);
   });
+
+  /** A hub that keeps the bodies, and a home whose config records the distribution Debian. */
+  async function recordedDistro(): Promise<{ h: string; bodies: string[] }> {
+    const bodies: string[] = [];
+    const url = await listen((req, res) => {
+      let b = "";
+      req.on("data", (c) => {
+        b += c;
+      });
+      req.on("end", () => {
+        bodies.push(b);
+        res.writeHead(202).end();
+      });
+    });
+    const h = home(url);
+    writeFileSync(
+      join(h, ".vibetribe", "config.json"),
+      JSON.stringify({
+        hubUrl: url,
+        tokenPath: join(h, ".vibetribe", "token"),
+        distro: "Debian",
+      }),
+    );
+    return { h, bodies };
+  }
+
+  it.runIf(process.platform === "linux")(
+    "hook role reports the recorded distribution without WSL_DISTRO_NAME",
+    async () => {
+      const { h, bodies } = await recordedDistro();
+      const input = JSON.stringify({ session_id: "s", hook_event_name: "Stop", cwd: "/p" });
+      await run("hook", h, input, [], { WSL_DISTRO_NAME: "" });
+      expect(JSON.parse(bodies[0] ?? "{}").source).toMatchObject({ os: "wsl", distro: "Debian" });
+    },
+  );
+
+  it.runIf(process.platform === "linux")(
+    "the opencode plugin reports the recorded distribution without WSL_DISTRO_NAME",
+    async () => {
+      const { h, bodies } = await recordedDistro();
+      const dir = mkdtempSync(join(tmpdir(), "vt-ocp-"));
+      writeFileSync(join(dir, "plugin.mjs"), opencodePluginSource);
+      const started = { type: "session.execution.started", data: { sessionID: "ses_1" } };
+      writeFileSync(
+        join(dir, "server.mjs"),
+        `import plugin from "./plugin.mjs";
+async function* subscribe() { yield ${JSON.stringify(started)}; await new Promise(() => {}); }
+const get = async () => ({ id: "ses_1", title: "T", location: { directory: "/w" } });
+plugin.setup({ event: { subscribe }, session: { get } });
+setTimeout(() => process.exit(0), 1500);`,
+      );
+      const env = { ...process.env, HOME: h, WSL_DISTRO_NAME: "" };
+      await new Promise((resolve) =>
+        spawn(process.execPath, [join(dir, "server.mjs")], { env }).on("close", resolve),
+      );
+      expect(JSON.parse(bodies[0] ?? "{}")).toMatchObject({
+        kind: "opencode",
+        source: { host: "wsl:Debian", os: "wsl", distro: "Debian" },
+      });
+    },
+  );
 
   it.each([
     ["garbage stdin", "{oops"],

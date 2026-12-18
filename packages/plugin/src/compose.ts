@@ -15,6 +15,8 @@ import type { DeckCommand, PressKind } from "./deck/press";
 import { openGitlabPage } from "./gitlab/open";
 import { InboxOpens } from "./jump/inbox-opens";
 import type { JumpOpener, JumpResult } from "./jump/opener";
+import { jumpUrlFor } from "./jump/target";
+import { isWebJump, openOpencodeWebPage } from "./opencode-web";
 import { openWebPage, PLATFORM_DASHBOARD_URL, SIGN_IN_HELP_URL, USAGE_SETTINGS_URL } from "./web";
 
 /**
@@ -55,8 +57,8 @@ export interface VibeTribeOptions {
   /** the status key's rows follow the platform (spec §6.10); default windows */
   platform?: Platform;
   /**
-   * Opens `claude auth login` in a window of its own; false when it could not. Absent (headless,
-   * no claude.exe): a sign-in press opens the instructions.
+   * Opens `claude auth login` in a window of its own; false when it could not, for example without
+   * a `claude`. False or absent (headless): a sign-in press opens the instructions.
    */
   signIn?: () => boolean;
 }
@@ -76,6 +78,11 @@ export interface RunningVibeTribe extends DeckController {
    * Null, and until the first call: nothing is opened.
    */
   setGitlabOrigin(origin: string | null): void;
+  /**
+   * The opencode web client origin (`webOriginOf`); opencode sessions in WSL open there. Null, and
+   * until the first call: they have no jump target.
+   */
+  setOpencodeWeb(origin: string | null): void;
   stop(): Promise<void>;
 }
 
@@ -106,6 +113,8 @@ export function pollNowLine(r: PollNowResult): string {
 export async function startVibeTribe(o: VibeTribeOptions): Promise<RunningVibeTribe> {
   const now = o.now ?? Date.now;
   const log = o.log;
+  /** read by the deck's links and by `jump` alike, so a press opens what its link named */
+  let opencodeWeb: string | null = null;
   const deck = new Deck({
     send: (id, image) => o.surface.setImage(id, image),
     maxFramesPerSecond: o.maxFramesPerSecond,
@@ -113,6 +122,7 @@ export async function startVibeTribe(o: VibeTribeOptions): Promise<RunningVibeTr
     log,
     ...(o.variant ? { variant: o.variant } : {}),
     platform: o.platform,
+    jumpUrl: (v) => jumpUrlFor(v, opencodeWeb),
   });
   const jumps: JumpRecord[] = [];
   /** last jump result per session id, so an inbox landing never counts a failed jump as seen */
@@ -168,7 +178,9 @@ export async function startVibeTribe(o: VibeTribeOptions): Promise<RunningVibeTr
     setLastJump(session.id, "pending");
     if (!markSeen && session.hostSessionId !== null) inboxOpens.note(session.hostSessionId, now());
     try {
-      result = await opener.open(url);
+      if (isWebJump(url))
+        result = openOpencodeWebPage(o.surface, url, opencodeWeb ?? "", log) ? "opened" : "failed";
+      else result = await opener.open(url);
     } catch (err) {
       log(`jump failed: ${String(err)}`);
     }
@@ -347,6 +359,13 @@ export async function startVibeTribe(o: VibeTribeOptions): Promise<RunningVibeTr
     setGitlabOrigin: (origin) => {
       gitlabOrigin = origin;
     },
+    setOpencodeWeb: (origin) =>
+      guarded("setOpencodeWeb", () => {
+        if (stopped || origin === opencodeWeb) return;
+        if ((origin === null) !== (opencodeWeb === null))
+          log(`opencode web client: ${origin === null ? "off" : "on"}`);
+        opencodeWeb = origin;
+      }),
     stop: () => {
       stopping ??= (async () => {
         stopped = true;

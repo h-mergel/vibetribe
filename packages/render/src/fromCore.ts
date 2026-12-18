@@ -102,6 +102,7 @@ export function slotTile(v: SessionView, ctx: SlotContext): SlotTile {
     level: animated ? breathLevel(ctx.now, since) : 1,
     tick: v.state === "working" ? (ctx.tick ?? 0) : 0,
     ...(ctx.flash ? { flash: ctx.flash } : {}),
+    ...(v.compacted && v.state === "idle" ? { compacted: true } : {}),
   };
 }
 

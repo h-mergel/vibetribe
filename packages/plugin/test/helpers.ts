@@ -84,6 +84,7 @@ export function deckHarness(
     variant?: Variant;
     platform?: Platform;
     log?: (line: string) => void;
+    jumpUrl?: (v: SessionView) => string | null;
   } = {},
 ) {
   const sends: { id: string; image: string }[] = [];
@@ -97,6 +98,7 @@ export function deckHarness(
     ...(o.variant ? { variant: o.variant } : {}),
     ...(o.platform ? { platform: o.platform } : {}),
     ...(o.log ? { log: o.log } : {}),
+    ...(o.jumpUrl ? { jumpUrl: o.jumpUrl } : {}),
   });
   for (const k of o.keys ?? defaultMk2Layout()) d.keyAppeared(k, T0);
   const svgOf = (id: string) =>
