@@ -13,6 +13,7 @@ const size = (png: Buffer) => [png.readUInt32BE(16), png.readUInt32BE(20)];
 const device = Buffer.from(
   new Resvg(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${DEVICE_WIDTH / 20}" height="${DEVICE_HEIGHT / 20}"><rect width="100%" height="100%" fill="red"/></svg>`,
+    { font: { loadSystemFonts: false } },
   )
     .render()
     .asPng(),

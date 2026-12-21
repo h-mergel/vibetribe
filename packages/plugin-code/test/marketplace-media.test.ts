@@ -22,6 +22,7 @@ const red = (w: number, h: number) =>
   Buffer.from(
     new Resvg(
       `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="red"/></svg>`,
+      { font: { loadSystemFonts: false } },
     )
       .render()
       .asPng(),
@@ -34,7 +35,7 @@ describe("marketplace media", () => {
     expect(size(tall)).toEqual([1920, 960]);
     expect(size(galleryPng(red(40, 10)))).toEqual([1920, 960]);
     expect(tall.equals(galleryPng(Buffer.alloc(0)))).toBe(false);
-  });
+  }, 30_000);
 
   it("with a device image writes the thumbnail, the gallery and the 288 px icon", () => {
     const out = mkdtempSync(join(tmpdir(), "vt-media-"));

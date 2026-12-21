@@ -29,7 +29,11 @@ export function decodePng(png: Buffer): Raster {
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
     `<image href="data:image/png;base64,${png.toString("base64")}" width="${width}" height="${height}"/></svg>`;
-  return { width, height, data: new Resvg(svg).render().pixels };
+  return {
+    width,
+    height,
+    data: new Resvg(svg, { font: { loadSystemFonts: false } }).render().pixels,
+  };
 }
 
 function chunk(type: string, body: Buffer): Buffer {

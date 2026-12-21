@@ -38,7 +38,7 @@ export function galleryPng(picture: Buffer): Buffer {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${GALLERY_WIDTH}" height="${GALLERY_HEIGHT}">` +
     `<rect width="100%" height="100%" fill="${BACKGROUND}"/>` +
     `<image href="${href}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet"/></svg>`;
-  return Buffer.from(new Resvg(svg).render().asPng());
+  return Buffer.from(new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng());
 }
 
 /** The Maker Console icon: the circle of the plugin icon above the bold name. */
