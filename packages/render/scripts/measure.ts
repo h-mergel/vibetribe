@@ -1,8 +1,8 @@
-import { VARIANTS } from "../src/model";
 import { boxOf } from "../src/png";
-import { render } from "../src/render";
 import { S, SAFE } from "../src/theme";
+import { VARIANTS } from "../src/variant";
 import { layoutIssues, place } from "./measure-lib";
+import { renderAny } from "./render-any";
 import { GALLERY_SAMPLES } from "./samples";
 
 /**
@@ -13,7 +13,7 @@ import { GALLERY_SAMPLES } from "./samples";
 let issues = 0;
 for (const variant of VARIANTS) {
   for (const [name, tile] of GALLERY_SAMPLES) {
-    const found = layoutIssues(place(render(tile, { variant }), boxOf));
+    const found = layoutIssues(place(renderAny(tile, { variant }), boxOf));
     for (const issue of found) console.log(`FAIL ${variant} ${name}: ${issue}`);
     issues += found.length;
   }

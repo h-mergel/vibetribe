@@ -1,8 +1,9 @@
 ---
 paths:
   - "packages/hub/**"
-  - "packages/plugin/scripts/drift.ts"
-  - "packages/plugin/src/compose.ts"
+  - "packages/infra/**"
+  - "packages/plugin-code/scripts/drift.ts"
+  - "packages/plugin-code/src/compose.ts"
 ---
 
 # Hub and its sources

@@ -43,6 +43,11 @@ const fileInfo = {
 };
 
 describe("Hub", () => {
+  it("hub state has no gitlab field", () => {
+    const hub = new Hub();
+    expect("gitlab" in hub.state(0)).toBe(false);
+  });
+
   it("applies normalized hook events and notifies listeners", () => {
     const hub = new Hub();
     let changes = 0;

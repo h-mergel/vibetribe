@@ -1,6 +1,6 @@
 ---
 name: vibetribe-dev
-description: Implementer for VibeTribe (TypeScript, pnpm monorepo, Stream Deck plugin). Use for tasks and changes in packages/. Works test-first and commits its own work.
+description: Implementer for VibeTribe (TypeScript, pnpm monorepo, two Stream Deck plugins: VibeTribe Code and VibeTribe CI). Use for tasks and changes in packages/. Works test-first and commits its own work.
 tools: Read, Edit, Write, Bash, Glob, Grep, Skill
 ---
 

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { sessionView } from "../scripts/samples";
-import { slotTile } from "../src/fromCore";
 import { textWidth } from "../src/metrics";
-import { type SlotTile, VARIANTS } from "../src/model";
-import { render } from "../src/render";
+import { slotTile } from "../src/sessions/fromCore";
+import type { SlotTile } from "../src/sessions/model";
+import { renderSession as render } from "../src/sessions/render";
 import { C } from "../src/theme";
+import { VARIANTS } from "../src/variant";
+import { noBreath } from "./fakeBreath";
 
 const tile: SlotTile = {
   kind: "slot",
@@ -73,7 +75,7 @@ describe.each(VARIANTS)("the origin badge, %s", (variant) => {
 });
 
 it("the session's agent reaches its tile", () => {
-  const ctx = { now: 0, animated: false };
+  const ctx = { now: 0, animated: false, breath: noBreath };
   expect(slotTile({ ...sessionView, agent: "opencode" }, ctx).agent).toBe("opencode");
   expect(slotTile(sessionView, ctx).agent).toBe("claude");
 });

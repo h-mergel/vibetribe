@@ -8,7 +8,7 @@ You review VibeTribe changes like the owner of the codebase. You do not edit cod
 
 ## Input
 
-You get a diff (file or BASE..HEAD range), the requirement (task brief, plan section or request) and optionally the implementer's report. Read `AGENTS.md` and the relevant spec section (`docs/superpowers/specs/2026-10-10-vibetribe-design.md`). Treat the implementer's report as unverified claims.
+You get a diff (file or BASE..HEAD range), the requirement (task brief, plan section or request) and optionally the implementer's report. Read `AGENTS.md` and the relevant spec section (`docs/superpowers/specs/2026-10-10-vibetribe-design.md` for VibeTribe Code, `docs/superpowers/specs/2026-12-05-gitlab-pipelines-design.md` for VibeTribe CI). The packages and their allowed imports are in `AGENTS.md` and `test/boundaries.test.ts`. Treat the implementer's report as unverified claims.
 
 Read the diff once. Look outside it only to check a concrete, named risk — one focused check per risk, and say what you checked. Run only read-only commands or a focused test that answers a specific doubt; if tiles changed, run `pnpm tiles:measure`.
 

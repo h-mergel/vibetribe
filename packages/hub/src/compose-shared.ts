@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { BackgroundPorts } from "./background/keeper";
-import { codeOf, skipped } from "./doctor/check";
+import { skipped, textFilePorts, writeFileAtomic } from "@vibetribe/infra";
+import { codeOf } from "./doctor/check";
 import { checkDesktop } from "./doctor/desktop";
 import { checkPortFile } from "./doctor/hub";
-import { writeFileAtomic } from "./files";
 import { DesktopFocus, desktopSessionRoots } from "./focus/desktop";
 import { desktopConfigFiles, readDesktopPins } from "./pins/desktop";
 import { fetchRemoteSessions } from "./remote/api";
@@ -29,21 +28,6 @@ export const FALLBACK_VERSION = "2.1.287";
 
 /** <home>/.vibetribe: the token setup wrote and the port file the reporters read. */
 export const vibetribeDir = (home: string): string => join(home, ".vibetribe");
-
-/** The saved background jobs: read once at start (missing file = null), replaced atomically on every change. */
-export function backgroundFilePorts(path: string): BackgroundPorts {
-  return {
-    load: async () => {
-      try {
-        return await readFile(path, "utf8");
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw err;
-      }
-    },
-    save: (text) => writeFileAtomic(path, text),
-  };
-}
 
 /** The `claude …` part of the start summary: the path found, or why there is none. */
 export const claudeSummary = (exe: string | null, off: boolean): string =>
@@ -127,7 +111,7 @@ export function sharedHubConfig(p: SharedHubParts): HubConfig {
         fetchSessions: (accessToken) => fetchRemoteSessions(accessToken, p.version()),
       },
     },
-    background: backgroundFilePorts(join(p.dataDir, "background.json")),
+    background: textFilePorts(join(p.dataDir, "background.json")),
     // Claude Desktop's own state: only ever read
     pins: () => readDesktopPins(desktopConfigFiles(dirs), (path) => readFile(path, "utf8")),
     focus: (ids) => focus.focusedAt(ids),

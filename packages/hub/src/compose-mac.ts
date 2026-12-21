@@ -1,23 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
+import { type IsUnlocked, isProcessAlive, keychainStatus, macDataDirOf } from "@vibetribe/infra";
 import { PORT_FILE } from "@vibetribe/protocol";
 import { noAccount } from "./account";
 import { claudeSummary, claudeVersion, sharedHubConfig, vibetribeDir } from "./compose-shared";
-import { macDataDirOf } from "./platform";
 import { REMOTE_SOURCE } from "./remote/names";
 import { type HubConfig, parsePort } from "./runtime";
 import { MacSessionSource } from "./sessions/mac-source";
-import { isProcessAlive, macStartTimes, nodeDirPort } from "./sessions/ports";
+import { macStartTimes, nodeDirPort } from "./sessions/ports";
 import type { SessionSource } from "./sessions/sources";
 import { claudeRunner, findClaudeMac, runClaudeVersion } from "./usage/cli";
-import {
-  type IsUnlocked,
-  KeychainCredentials,
-  keychainStatus,
-  type ReadSecret,
-  securityReader,
-} from "./usage/keychain";
+import { KeychainCredentials, type ReadSecret, securityReader } from "./usage/keychain";
 import { type RunCommand, TokenRefresher } from "./usage/refresh";
 import { startSignInMac } from "./usage/sign-in-mac";
 import { pickCredentials } from "./usage/usage";

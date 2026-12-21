@@ -1,6 +1,7 @@
+import { type CheckResult, changed, ok, skipped } from "@vibetribe/infra";
 import { DESKTOP_ENTRYPOINT, isDesktopId, isObj } from "@vibetribe/protocol";
 import { parseSessionFile, pidFromFileName } from "../sessions/parse";
-import { type CheckResult, changed, ok, skipped, wordOf } from "./check";
+import { wordOf } from "./check";
 
 /** One entry of `~/.claude/sessions`: its name and its text. */
 export interface SessionFileText {

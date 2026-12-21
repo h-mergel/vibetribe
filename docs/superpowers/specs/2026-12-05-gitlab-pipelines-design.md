@@ -1,5 +1,7 @@
 # VibeTribe – GitLab-Pipelines (Design)
 
+> **Hinweis (2026-12-18):** GitLab lebt jetzt in VibeTribe CI; das Verhalten hier bleibt gültig, den neuen Ort beschreibt die [Aufteilungs-Spec](2026-12-18-plugin-split-design.md).
+
 - **Stand:** 2026-12-05, Revision 2 (nach Builder-Check und Review), Entwurf zur Freigabe
 - **Bezug:** [Design-Spezifikation v1](2026-10-10-vibetribe-design.md), vor allem §4.4 (gesehen), §5 (Eskalation), §6 (Aktionen, Profil, Slots), §8.2 (Zentrale), §10 (Fehler), §11 (Tests)
 - **Kennzeichnung:** **[Nutzer]** hat der Nutzer entschieden. **[Vorschlag]** ist ein Vorschlag aus dem Gespräch, den der Nutzer nicht verworfen hat. **[Claude]** hat Claude entschieden (meist nach Builder-Check oder Review); der Builder darf beides nur mit Begründung ändern. Was in §13 steht, ist dem Builder überlassen.
@@ -170,7 +172,7 @@ Branch-Namen und Pfade werden URL-kodiert; Projekte werden intern nur über die 
 - Speicher: `%USERPROFILE%\.vibetribe\gitlab-token`, verschlüsselt mit Windows-DPAPI (`CurrentUser`). Im verschlüsselten Inhalt steckt neben dem Token die Origin, für die er gilt. Ändert der Nutzer die Adresse, wird der Token verworfen und muss neu eingegeben werden.
 - Eingabe: Der Property Inspector schickt den Token einmal per `sendToPlugin`; das Plugin verschlüsselt, speichert und vergisst die Eingabe. Der Builder bestätigt, dass das SDK-Log (`<Plugin>/logs`) Nutzdaten von `sendToPlugin` auf keiner Stufe mitschreibt; sonst braucht es einen anderen Weg.
 - `plugin.ts` leitet heute jedes `sendToPlugin` an den `SetupController`; es braucht eine Weiche nach Nachrichtenart.
-- DPAPI ohne native Node-Module über `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive`, Skript als Argument, Token und Blob über stdin/stdout, nie über Kommandozeile oder Umgebung. Entschlüsselt wird einmal beim Einschalten bzw. Start, asynchron; der Klartext bleibt nur im Speicher.
+- DPAPI ohne native Node-Module über `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive`, Skript als Argument, Token und Blob über stdin/stdout, nie über Kommandozeile oder Umgebung. Entschlüsselt wird einmal beim Einschalten bzw. Start, asynchron; der Klartext bleibt nur im Speicher. Ist der Token gerade nicht lesbar (z. B. Zeitlimit unter Last), wird nach 30 s erneut gelesen, dann in doppelten Abständen bis höchstens alle 10 min.
 - Scheitert DPAPI (z. B. Constrained Language Mode, AppLocker): „Token not saved“ im Property Inspector, GitLab bleibt `down`. **Nie** ein Klartext-Ersatz.
 - Senden: Header `Authorization: Bearer <token>`, `redirect: "error"` (keine Umleitung mit Token). Nur an die gespeicherte Origin.
 - Rechte: Ziel ist ein Personal Access Token nur mit `read_api`. Reicht das nicht, wird das kleinste ausreichende Recht in der README dokumentiert; `api` nur nach Rückfrage beim Nutzer.

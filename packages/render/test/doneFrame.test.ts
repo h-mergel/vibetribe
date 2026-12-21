@@ -1,10 +1,11 @@
 import { animatedIds, type SessionView } from "@vibetribe/core";
 import { describe, expect, it } from "vitest";
-import { slotTile } from "../src/fromCore";
-import type { SlotTile } from "../src/model";
-import { VARIANTS } from "../src/model";
-import { render } from "../src/render";
+import { slotTile } from "../src/sessions/fromCore";
+import type { SlotTile } from "../src/sessions/model";
+import { renderSession as render } from "../src/sessions/render";
 import { C } from "../src/theme";
+import { VARIANTS } from "../src/variant";
+import { noBreath } from "./fakeBreath";
 
 /**
  * An unseen Done is as prominent as Input/Approve in their calm phase (handoff v2): thick frame
@@ -37,7 +38,7 @@ describe.each(VARIANTS)("done_unseen frame (%s)", (variant) => {
   it("an unseen Done gets a static thick frame and tint in the done colour", () => {
     const animated = animatedIds([done], 1_000).has(done.id);
     expect(animated).toBe(false);
-    const svg = render(slotTile(done, { now: 1_000, animated }), { variant });
+    const svg = render(slotTile(done, { now: 1_000, animated, breath: noBreath }), { variant });
     const f = frameOf(svg);
     expect(f).toContain(`stroke="${C.done}"`);
     expect(f).toContain('stroke-opacity="1"');
@@ -45,7 +46,10 @@ describe.each(VARIANTS)("done_unseen frame (%s)", (variant) => {
   });
 
   it("a Done tile whose model explicitly asks for no frame stays calm", () => {
-    const tile: SlotTile = { ...slotTile(done, { now: 0, animated: false }), frame: "normal" };
+    const tile: SlotTile = {
+      ...slotTile(done, { now: 0, animated: false, breath: noBreath }),
+      frame: "normal",
+    };
     const svg = render(tile, { variant });
     expect(svg).not.toContain('id="vt-frame"');
     expect(svg).not.toContain('id="vt-tint"');

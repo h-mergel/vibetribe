@@ -1,6 +1,6 @@
+import { changed, ok, skipped } from "@vibetribe/infra";
 import { describe, expect, it } from "vitest";
 import { checkApis, checkCredentials, checkRemoteList, checkUsage } from "../src/doctor/api";
-import { changed, ok, skipped } from "../src/doctor/check";
 import { parseRemoteSessions, REMOTE_SESSIONS_URL, type RemoteResult } from "../src/remote/api";
 import { mapUsageResponse, USAGE_URL } from "../src/usage/usage";
 

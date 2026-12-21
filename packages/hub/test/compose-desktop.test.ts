@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { skipped } from "@vibetribe/infra";
 import { afterEach, describe, expect, it } from "vitest";
 import { desktopDirs, windowsHubConfig } from "../src/compose";
-import { skipped } from "../src/doctor/check";
 import { desktopConfigFiles } from "../src/pins/desktop";
 
 let dirs: string[] = [];

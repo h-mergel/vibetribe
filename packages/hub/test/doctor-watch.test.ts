@@ -1,5 +1,5 @@
+import { type CheckResult, changed, ok, skipped } from "@vibetribe/infra";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type CheckResult, changed, ok, skipped } from "../src/doctor/check";
 import { DRIFT_CHECK_MS, watchDrift } from "../src/doctor/watch";
 import { type RunningHub, startHub } from "../src/runtime";
 

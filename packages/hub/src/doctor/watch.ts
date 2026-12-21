@@ -1,4 +1,5 @@
-import { type CheckResult, codeOf } from "./check";
+import type { CheckResult } from "@vibetribe/infra";
+import { codeOf } from "./check";
 
 /** How often the hub checks the undocumented interfaces it reads itself. */
 export const DRIFT_CHECK_MS = 3_600_000;

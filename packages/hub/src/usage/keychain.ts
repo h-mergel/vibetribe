@@ -1,55 +1,11 @@
-import { execFile } from "node:child_process";
+import { execQuiet, type IsUnlocked, type QuietExec } from "@vibetribe/infra";
 
 export const KEYCHAIN_SERVICE = "Claude Code-credentials";
 export const KEYCHAIN_CACHE_MS = 60_000;
 export const KEYCHAIN_BACKOFF_MS = 300_000;
-const EXEC_TIMEOUT_MS = 5_000;
 
 /** Claude's login JSON from the keychain; rejects with only the exit code or `"timeout"`. */
 export type ReadSecret = () => Promise<string>;
-/** Whether the login keychain is unlocked; rejects on error or timeout. */
-export type IsUnlocked = () => Promise<boolean>;
-/** Runs `file`; `stdin`, when given, is written and then closed (a secret goes there, never in argv). */
-export type QuietExec = (file: string, args: string[], stdin?: string) => Promise<string>;
-
-/** `child_process.execFile` as `execQuiet` uses it. */
-export type ExecQuietFile = (
-  file: string,
-  args: string[],
-  options: { encoding: "utf8"; timeout: number; shell: false; windowsHide: true },
-  callback: (err: Error | null, stdout: string, stderr: string) => void,
-) => {
-  stdin: { end(data?: string): void; on(event: "error", listener: () => void): unknown } | null;
-};
-
-/**
- * Runs a macOS tool without a shell, 5 s timeout, stdin closed at once (after writing `stdin`, if
- * given) so it can never wait for input. A rejection carries only the exit code or `"timeout"`, never the output.
- */
-export const execQuiet =
-  (run: ExecQuietFile = execFile): QuietExec =>
-  (file, args, stdin) =>
-    new Promise((resolve, reject) => {
-      const options = {
-        encoding: "utf8",
-        timeout: EXEC_TIMEOUT_MS,
-        shell: false,
-        windowsHide: true,
-      } as const;
-      const child = run(file, args, options, (err, stdout) =>
-        err ? reject(new Error(failureCode(err))) : resolve(stdout),
-      );
-      // a tool that exits before stdin closes makes it emit EPIPE; the exit code decides
-      child.stdin?.on("error", () => {});
-      child.stdin?.end(stdin);
-    });
-
-function failureCode(err: unknown): string {
-  const e = err as { code?: unknown; killed?: unknown } | null;
-  if (e?.killed === true || e?.code === "ETIMEDOUT") return "timeout";
-  return typeof e?.code === "number" || typeof e?.code === "string" ? String(e.code) : "error";
-}
-
 /** `security -w` prints the item as text, or as hex when it isn't plain text. */
 export function decodeSecret(out: string): string {
   const text = out.replace(/\r?\n$/, "");
@@ -80,22 +36,6 @@ export function securityReader(
         "-w",
       ]),
     );
-}
-
-/** JXA: the default keychain's status, bit 1 set = unlocked. Never shows a dialog. */
-export const KEYCHAIN_STATUS_SCRIPT = [
-  "ObjC.import('Security');",
-  "ObjC.bindFunction('SecKeychainCopyDefault', ['int', ['void **']]);",
-  "ObjC.bindFunction('SecKeychainGetStatus', ['int', ['void *', 'unsigned int *']]);",
-  "const kc = Ref(); const st = Ref();",
-  "$.SecKeychainCopyDefault(kc) === 0 && $.SecKeychainGetStatus(kc[0], st) === 0 && (st[0] & 1) === 1 ? 'unlocked' : 'locked';",
-].join("\n");
-
-export function keychainStatus(exec: QuietExec = execQuiet()): IsUnlocked {
-  return async () =>
-    (
-      await exec("/usr/bin/osascript", ["-l", "JavaScript", "-e", KEYCHAIN_STATUS_SCRIPT])
-    ).trim() === "unlocked";
 }
 
 type LockState = "unlocked" | "locked" | "status unknown";

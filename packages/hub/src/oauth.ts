@@ -1,22 +1,10 @@
-/** The error for a reply that is no JSON. */
-export const INVALID_RESPONSE = "invalid response";
-/** The error for JSON that no longer has the shape its endpoint had. */
-export const UNEXPECTED_RESPONSE = "unexpected response";
+import { INVALID_RESPONSE, networkErrorMessage } from "@vibetribe/infra";
 
 /** What a failed OAuth request means to its poller. */
 export type OAuthFailure =
   | { kind: "unauthorized" }
   | { kind: "rate_limited" }
   | { kind: "error"; message: string };
-
-/**
- * Only fixed strings leave this module as error messages: thrown errors may carry the token.
- * This is the one place to audit for that.
- */
-export function networkErrorMessage(err: unknown): "timeout" | "network error" {
-  const name = typeof err === "object" && err !== null && "name" in err ? err.name : undefined;
-  return name === "TimeoutError" || name === "AbortError" ? "timeout" : "network error";
-}
 
 /**
  * One GET to an undocumented api.anthropic.com endpoint with the CLI's OAuth token (probes K and

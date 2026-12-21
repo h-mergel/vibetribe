@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>VibeTribe CI</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 12px 16px;
+        background: #2d2d2d;
+        color: #d8d8d8;
+        font: 13px "Segoe UI", sans-serif;
+      }
+      label {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      p {
+        margin: 6px 0;
+        color: #969696;
+        font-size: 12px;
+      }
+      button {
+        margin: 4px 8px 0 0;
+      }
+      ul {
+        margin: 4px 0;
+        padding-left: 18px;
+      }
+      li button {
+        margin: 0 0 0 8px;
+      }
+      input[type="text"],
+      input[type="password"] {
+        flex: 1;
+        min-width: 0;
+      }
+      .failed {
+        color: #ff8a80;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <section id="gitlab">
+      <strong>GitLab pipelines</strong>
+      <button type="button" id="glRemoveToken">Remove token</button>
+      <div id="glBody">
+        <p id="glState"></p>
+        <p id="glError" class="failed" hidden></p>
+        <label>Address <input type="text" id="glOrigin" placeholder="https://gitlab.com" spellcheck="false" /></label>
+        <p id="glOriginNote" hidden>Changing the address removes the saved token</p>
+        <p id="glOriginError" class="failed" hidden>Use an https address</p>
+        <p>Projects</p>
+        <ul id="glProjects"></ul>
+        <label>
+          <input type="text" id="glProject" placeholder="group/project" spellcheck="false" />
+          <button type="button" id="glAdd">Add</button>
+        </label>
+        <p>Token (a personal access token with read_api)</p>
+        <label>
+          <input type="password" id="glToken" autocomplete="off" />
+          <button type="button" id="glSave">Save token</button>
+        </label>
+        <p id="glMessage"></p>
+      </div>
+    </section>
+    <script>
+      // Stream Deck calls this global once the inspector is open (SDK version 3)
+      window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, actionInfo) => {
+        const $ = (id) => document.getElementById(id);
+        const action = JSON.parse(actionInfo).action;
+        const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+        const send = (event, payload) =>
+          socket.send(JSON.stringify({ event, action, context: uuid, payload }));
+        const toGitlab = (request) => send("sendToPlugin", { gitlab: request });
+        const GITLAB = "gitlab";
+        const DEFAULT_ORIGIN = "https://gitlab.com";
+        const TOKEN_STATES = {
+          none: "No token saved.",
+          rejected: "GitLab rejected the token.",
+          not_saved: "Token not saved.",
+        };
+        let settings = {};
+        let glView = null;
+        let shownOrigin = "";
+        let pendingOrigin = null;
+        const currentOrigin = () => pendingOrigin ?? settings[GITLAB]?.origin ?? glView?.origin ?? DEFAULT_ORIGIN;
+        // the address as an https origin, or null
+        const parseOrigin = (text) => {
+          try {
+            const url = new URL(text.trim());
+            return url.protocol === "https:" ? url.origin : null;
+          } catch {
+            return null;
+          }
+        };
+        // The plugin writes global settings too (projects, remove token), so a cached copy may be
+        // stale. The write asks for the settings first and merges on the fresh reply; nothing is
+        // written before the first reply has arrived. `enabled` stays in the format, always true.
+        let loaded = false;
+        const applyPending = () => {
+          if (pendingOrigin === null) return;
+          const origin = pendingOrigin;
+          pendingOrigin = null;
+          settings = { ...settings, [GITLAB]: { ...settings[GITLAB], enabled: true, origin } };
+          socket.send(JSON.stringify({ event: "setGlobalSettings", context: uuid, payload: settings }));
+        };
+        const writeOrigin = (origin) => {
+          pendingOrigin = origin;
+          if (loaded) socket.send(JSON.stringify({ event: "getGlobalSettings", context: uuid }));
+        };
+        const showOriginNote = () => {
+          const text = $("glOrigin").value.trim();
+          $("glOriginNote").hidden = text === "" || text === currentOrigin();
+        };
+        const showGitlab = (view) => {
+          glView = view;
+          if ($("glOrigin").value === shownOrigin) $("glOrigin").value = view.origin;
+          shownOrigin = view.origin;
+          $("glOriginError").hidden = true;
+          showOriginNote();
+          const expires = view.tokenExpiresAt === null ? "" : new Date(view.tokenExpiresAt).toISOString().slice(0, 10);
+          $("glState").textContent =
+            view.token === "ok"
+              ? `Signed in as ${view.user ?? "unknown"}.${expires ? ` Token expires on ${expires}.` : ""}`
+              : (TOKEN_STATES[view.token] ?? "");
+          // the line above already explains a missing or rejected token
+          const error = view.token === "ok" ? view.error : null;
+          $("glError").hidden = !error;
+          $("glError").textContent = error ? `Connection: ${error}` : "";
+          $("glProjects").replaceChildren(
+            ...view.projects.map((project) => {
+              const item = document.createElement("li");
+              item.textContent = project.error
+                ? `${project.name || project.id}: ${project.error}`
+                : project.defaultBranch
+                  ? `${project.name} (${project.defaultBranch})`
+                  : project.name;
+              const remove = document.createElement("button");
+              remove.type = "button";
+              remove.textContent = "Remove";
+              remove.onclick = () => toGitlab({ type: "remove-project", id: project.id });
+              item.append(remove);
+              return item;
+            }),
+          );
+          $("glMessage").textContent = view.message?.text ?? "";
+          $("glMessage").className = view.message && !view.message.ok ? "failed" : "";
+        };
+        const commitOrigin = () => {
+          const text = $("glOrigin").value.trim();
+          if (text === "" || text === currentOrigin()) {
+            $("glOriginError").hidden = true;
+            showOriginNote();
+            return;
+          }
+          const origin = parseOrigin(text);
+          $("glOriginError").hidden = origin !== null;
+          if (origin === null) return;
+          $("glOrigin").value = origin;
+          if (origin === currentOrigin()) {
+            showOriginNote();
+            return;
+          }
+          writeOrigin(origin);
+          shownOrigin = origin;
+          $("glOriginNote").hidden = true;
+        };
+        const saveToken = () => {
+          const token = $("glToken").value;
+          if (token === "") return;
+          $("glToken").value = "";
+          toGitlab({ type: "token", token });
+        };
+        const addProject = () => {
+          const path = $("glProject").value.trim();
+          if (path === "") return;
+          $("glProject").value = "";
+          toGitlab({ type: "add-project", path });
+        };
+        socket.onopen = () => {
+          socket.send(JSON.stringify({ event: registerEvent, uuid }));
+          socket.send(JSON.stringify({ event: "getGlobalSettings", context: uuid }));
+          toGitlab({ type: "refresh" });
+        };
+        socket.onmessage = (message) => {
+          const data = JSON.parse(message.data);
+          if (data.event === "sendToPropertyInspector" && data.payload?.gitlab) {
+            showGitlab(data.payload.gitlab);
+          }
+          if (data.event !== "didReceiveGlobalSettings") return;
+          settings = data.payload?.settings ?? {};
+          loaded = true;
+          applyPending();
+        };
+        $("glOrigin").oninput = showOriginNote;
+        $("glOrigin").onblur = commitOrigin;
+        $("glOrigin").onkeydown = (e) => {
+          if (e.key === "Enter") commitOrigin();
+        };
+        $("glSave").onclick = saveToken;
+        $("glToken").onkeydown = (e) => {
+          if (e.key === "Enter") saveToken();
+        };
+        $("glRemoveToken").onclick = () => toGitlab({ type: "remove-token" });
+        $("glAdd").onclick = addProject;
+        $("glProject").onkeydown = (e) => {
+          if (e.key === "Enter") addProject();
+        };
+      };
+    </script>
+  </body>
+</html>

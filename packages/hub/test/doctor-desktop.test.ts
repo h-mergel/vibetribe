@@ -1,6 +1,6 @@
 import { join } from "node:path";
+import { changed, formatResult, hasDrift, ok, skipped } from "@vibetribe/infra";
 import { describe, expect, it } from "vitest";
-import { changed, formatResult, hasDrift, ok, skipped } from "../src/doctor/check";
 import { checkDesktop } from "../src/doctor/desktop";
 import type { DirPort } from "../src/sessions/sources";
 

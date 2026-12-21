@@ -1,6 +1,7 @@
 import type { FileStatus } from "@vibetribe/core";
+import { UNEXPECTED_RESPONSE } from "@vibetribe/infra";
 import { isObj, type Obj } from "@vibetribe/protocol";
-import { getOAuthJson, type OAuthFailure, UNEXPECTED_RESPONSE } from "../oauth";
+import { getOAuthJson, type OAuthFailure } from "../oauth";
 
 /** Probe J2: the session list Claude Desktop and claude.ai use (undocumented, OAuth). */
 export const REMOTE_SESSIONS_URL = "https://api.anthropic.com/v1/code/sessions?limit=50";

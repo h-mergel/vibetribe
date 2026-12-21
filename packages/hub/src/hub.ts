@@ -1,6 +1,5 @@
 import {
   type CompactedMark,
-  type CoreEvent,
   type EndpointInput,
   type HostKind,
   type HostSnapshot,
@@ -11,65 +10,36 @@ import {
   SessionStore,
 } from "@vibetribe/core";
 import type { Envelope, OpencodeEnvelope } from "@vibetribe/protocol";
-import { type BackgroundFile, PendingBackgrounds, type SavedRecord } from "./background/records";
-import { GITLAB_SOURCE, type GitlabView } from "./gitlab/poller";
+import type { BackgroundFile, SavedRecord } from "./background/records";
+import { PendingRestore } from "./background/restore";
 import { normalizeHook } from "./normalize";
 import { normalizeOpencode, opencodeKey } from "./opencode";
 import type { RemoteSession } from "./remote/api";
 import { LocalBridges } from "./remote/local-bridges";
 import { REMOTE_HOST, REMOTE_SOURCE } from "./remote/names";
 import { RemoteTracker } from "./remote/tracker";
-import type { Health, HubState, RecentEvent, SourceHealth } from "./state";
+import { SourceHealthBook } from "./source-health";
+import type { HubState, RecentEvent } from "./state";
 
-interface SourceRecord {
-  lastAt: number | null;
-  error: string | null;
-  inactive: boolean;
-}
-
-/** Whether this host's Claude Code hooks are set up; the plugin marks it, the hub only shows it. */
-export const SETUP_SOURCE = "setup";
-
-/** Silence after which a source counts as stale, by source kind (the part before the first ':'). */
-const STALE_MS: Record<string, number> = {
-  sessions: 60_000,
-  usage: 15 * 60_000,
-  hooks: Number.POSITIVE_INFINITY,
-  ingress: Number.POSITIVE_INFINITY,
-  gitlab: 5 * 60_000,
-  [SETUP_SOURCE]: Number.POSITIVE_INFINITY,
-};
-
-/** A live job list (Stop, SubagentStop) or the end of the session makes saved jobs obsolete. */
-const replacesBackground = (ev: CoreEvent): boolean =>
-  (ev.type === "stop" && ev.background !== null) ||
-  ev.type === "background_snapshot" ||
-  ev.type === "session_end";
-
-/** A turn or the end of the session makes a saved compacted mark obsolete. */
-const endsCompacted = (ev: CoreEvent): boolean =>
-  ev.type === "prompt_submit" || ev.type === "tool_start" || ev.type === "session_end";
+export { SETUP_SOURCE } from "./source-health";
 
 /** Pure domain facade: no clock, no I/O. Adapters feed it; the plugin reads state() and drainRemovals(). */
 export class Hub {
   readonly #store = new SessionStore();
   readonly #limits = new LimitsStore();
   readonly #remote = new RemoteTracker();
-  readonly #pendingBackgrounds = new PendingBackgrounds();
-  /** saved compacted marks waiting for the first scan of their host, by session */
-  readonly #pendingCompacted = new Map<string, CompactedMark>();
+  readonly #pending = new PendingRestore();
   /** the last remote listing; re-planned when the bridge ids of local sessions change */
   #listing: { sessions: RemoteSession[]; at: number } | null = null;
   readonly #localBridges = new LocalBridges();
   readonly #recentLimit: number;
   readonly #recent: RecentEvent[] = [];
-  readonly #sources = new Map<string, SourceRecord>();
+  readonly #sources = new SourceHealthBook();
   readonly #listeners = new Set<() => void>();
   readonly #onListenerError: ((err: unknown) => void) | undefined;
   readonly #log: ((line: string) => void) | undefined;
   #removals: Removal[] = [];
   #invalid = 0;
-  #gitlab: GitlabView | null = null;
   #pins: string[] = [];
 
   constructor(
@@ -97,10 +67,7 @@ export class Hub {
       );
     } else {
       for (const ev of normalizeHook(env, at)) {
-        if (replacesBackground(ev)) this.#pendingBackgrounds.drop(keyOf(ev.key));
-        else if (ev.type === "subagent_stop")
-          this.#pendingBackgrounds.dropTask(keyOf(ev.key), ev.agentId);
-        if (endsCompacted(ev)) this.#pendingCompacted.delete(keyOf(ev.key));
+        this.#pending.observe(ev);
         this.#removals.push(...this.#store.apply(ev));
         if (ev.type === "compact") this.#logCompaction(ev.key);
       }
@@ -149,19 +116,12 @@ export class Hub {
    * scan of its host that lists the session alive; a session missing from that scan has ended.
    */
   restoreBackgrounds(file: BackgroundFile, now: number): void {
-    this.#pendingBackgrounds.load(file, now);
-    // no age limit: the session file tells whether a turn ran since (restoreCompacted)
-    for (const m of file.compacted ?? []) this.#pendingCompacted.set(keyOf(m.key), m);
+    this.#pending.load(file, now);
   }
 
   /** What to save: the marks of local sessions plus saved ones still waiting for their scan. */
   compactedMarks(): CompactedMark[] {
-    const live = this.#store.compactedMarks();
-    const ids = new Set(live.map((m) => keyOf(m.key)));
-    return [
-      ...live,
-      ...[...this.#pendingCompacted].filter(([id]) => !ids.has(id)).map(([, m]) => m),
-    ];
+    return this.#pending.compactedMarks(this.#store.compactedMarks());
   }
 
   /**
@@ -169,19 +129,14 @@ export class Hub {
    * carry their original save time and are dropped once it is too old).
    */
   backgrounds(now: number): SavedRecord[] {
-    const live = this.#store.backgrounds();
-    const ids = new Set(live.map((r) => keyOf(r.key)));
-    return [...live, ...this.#pendingBackgrounds.all(now).filter((r) => !ids.has(keyOf(r.key)))];
+    return this.#pending.backgrounds(this.#store.backgrounds(), now);
   }
 
   ingestSnapshot(snap: HostSnapshot): void {
     this.#removals.push(...this.#store.applySnapshot(snap));
-    for (const r of this.#pendingBackgrounds.takeForScan(snap)) this.#store.restoreBackground(r);
-    for (const [id, m] of this.#pendingCompacted) {
-      if (m.key.host !== snap.host) continue;
-      this.#pendingCompacted.delete(id);
-      this.#store.restoreCompacted(m); // ignores a session the scan did not list
-    }
+    const restored = this.#pending.takeForScan(snap);
+    for (const r of restored.backgrounds) this.#store.restoreBackground(r);
+    for (const m of restored.compacted) this.#store.restoreCompacted(m);
     this.markOk(`sessions:${snap.host}`, snap.at);
     if (this.#localBridges.note(this.#store.view(snap.at), snap.at)) this.#planRemote();
     this.#notify();
@@ -228,19 +183,12 @@ export class Hub {
 
   /** A source that recovers from an error or from being switched off tells the listeners at once. */
   markOk(source: string, at: number): void {
-    const prev = this.#sources.get(source);
-    this.#sources.set(source, { lastAt: at, error: null, inactive: false });
-    if (prev?.error || prev?.inactive) this.#notify();
+    if (this.#sources.ok(source, at)) this.#notify();
   }
 
   /** The source is switched off (e.g. WSL distro stopped): keep its sessions, show it as missing. */
   markInactive(source: string, reason?: string): void {
-    const prev = this.#sources.get(source) ?? { lastAt: null, error: null };
-    this.#sources.set(source, {
-      ...prev,
-      error: reason ?? prev.error,
-      inactive: true,
-    });
+    this.#sources.inactive(source, reason);
     this.#notify();
   }
 
@@ -263,28 +211,13 @@ export class Hub {
   }
 
   markError(source: string, message: string): void {
-    const prev = this.#sources.get(source) ?? { lastAt: null, error: null, inactive: false };
-    this.#sources.set(source, { ...prev, error: message });
+    this.#sources.error(source, message);
     this.#notify();
-  }
-
-  /** The GitLab pipelines as the poller last saw them (opt-in; never part of Claude's health). */
-  ingestGitlab(view: GitlabView, _at: number): void {
-    this.#gitlab = view;
-    this.#notify();
-  }
-
-  /** GitLab is switched off: the view and its source record go. */
-  clearGitlab(): void {
-    const had = this.#gitlab !== null;
-    this.#gitlab = null;
-    const hadSource = this.#sources.delete(GITLAB_SOURCE);
-    if (had || hadSource) this.#notify();
   }
 
   /** Forgets a source's health record; listeners hear of it only when there was one. */
   removeSource(name: string): void {
-    if (this.#sources.delete(name)) this.#notify();
+    if (this.#sources.remove(name)) this.#notify();
   }
 
   countInvalid(): void {
@@ -330,8 +263,6 @@ export class Hub {
   }
 
   state(now: number): HubState {
-    const sources: Record<string, SourceHealth> = {};
-    for (const [name, rec] of this.#sources) sources[name] = this.#health(name, rec, now);
     return {
       now,
       sessions: this.#store.view(now),
@@ -344,19 +275,10 @@ export class Hub {
         auth: this.#limits.auth,
         loginExpiresAt: this.#limits.loginExpiresAt,
       },
-      sources,
-      gitlab: this.#gitlab,
+      sources: this.#sources.view(now),
       recent: [...this.#recent],
       invalidEnvelopes: this.#invalid,
     };
-  }
-
-  #health(name: string, rec: SourceRecord, now: number): SourceHealth {
-    const staleMs = STALE_MS[name.split(":")[0] ?? ""] ?? 60_000;
-    let health: Health = "ok";
-    if (rec.inactive || rec.error || rec.lastAt === null) health = "missing";
-    else if (now - rec.lastAt > staleMs) health = "stale";
-    return { health, lastAt: rec.lastAt, error: rec.error };
   }
 
   /** A throwing listener must not stop the others or the caller (ingress, tick); the Hub itself does not log. */

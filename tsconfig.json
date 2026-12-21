@@ -4,6 +4,7 @@
     "packages/*/src/**/*.ts",
     "packages/*/test/**/*.ts",
     "packages/*/scripts/**/*.ts",
+    "test/**/*.ts",
     "vitest.config.ts"
   ]
 }

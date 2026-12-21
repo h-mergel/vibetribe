@@ -1,10 +1,10 @@
 import type { SessionState } from "@vibetribe/core";
 import { describe, expect, it } from "vitest";
 import { layoutIssues, place } from "../scripts/measure-lib";
-import type { InboxTile, SlotTile, SourceHealth, Tile } from "../src/model";
-import { VARIANTS } from "../src/model";
 import { type Box, boxOf } from "../src/png";
-import { render } from "../src/render";
+import type { InboxTile, SessionTile, SlotTile, SourceHealth } from "../src/sessions/model";
+import { renderSession as render } from "../src/sessions/render";
+import { VARIANTS } from "../src/variant";
 
 /**
  * Port of the handoff's tools/review.mjs (about 6,500 combinations per variant, 0 findings in the
@@ -56,8 +56,8 @@ const SLOT_EXTRAS: Partial<SlotTile>[] = [
   { flash: "no_target", wait: 42 },
 ];
 
-function cases(): [string, Tile][] {
-  const out: [string, Tile][] = [];
+function cases(): [string, SessionTile][] {
+  const out: [string, SessionTile][] = [];
   for (const title of TITLES)
     for (const state of STATES)
       for (const badge of BADGES)

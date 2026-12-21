@@ -7,7 +7,8 @@ const BREATHE_MS = 30_000;
 const REMINDER_EVERY_MS = 60_000;
 /** … for this many periods. */
 const REMINDER_CYCLES = 3;
-const PERIOD_MS = 1_200;
+/** One reminder pulse lasts this long (the deck breathes in the same rhythm). */
+const REMINDER_PERIOD_MS = 1_200;
 const MAX_ANIMATED = 2;
 
 const breathes = (state: SessionState): boolean =>
@@ -16,7 +17,8 @@ const breathes = (state: SessionState): boolean =>
 function reminds(v: SessionView, now: number): boolean {
   const sinceCalm = now - (v.episodeSince ?? 0) - BREATHE_MS;
   return (
-    sinceCalm >= REMINDER_EVERY_MS && sinceCalm % REMINDER_EVERY_MS < REMINDER_CYCLES * PERIOD_MS
+    sinceCalm >= REMINDER_EVERY_MS &&
+    sinceCalm % REMINDER_EVERY_MS < REMINDER_CYCLES * REMINDER_PERIOD_MS
   );
 }
 
@@ -43,29 +45,6 @@ export function animatedIds(views: SessionView[], now: number): Set<string> {
   if (oldest && out.length < MAX_ANIMATED && !out.includes(oldest.id) && reminds(oldest, now))
     out.push(oldest.id);
   return new Set(out);
-}
-
-/** Accent opacity per breath step (handoff Breathing): 4 steps per 1.2 s period. */
-export const BREATH_LEVELS = [0.35, 0.675, 1, 0.675] as const;
-
-const STEP_MS = PERIOD_MS / BREATH_LEVELS.length;
-
-/** Breath step 0–3 of an episode; step 0 starts with the episode. */
-export function breathStep(now: number, since: number): number {
-  const phase = (((now - since) % PERIOD_MS) + PERIOD_MS) % PERIOD_MS;
-  return Math.floor(phase / STEP_MS) % BREATH_LEVELS.length;
-}
-
-export function breathLevel(now: number, since: number): number {
-  return BREATH_LEVELS[breathStep(now, since)] ?? 1;
-}
-
-/**
- * Start of the current breath step: a breathing key computes its clock at this moment, so the
- * clock only moves with a breath frame and never costs an extra image.
- */
-export function breathStepStart(now: number, since: number): number {
-  return since + Math.floor((now - since) / STEP_MS) * STEP_MS;
 }
 
 export type FrameWeight = "thick" | "thin" | "normal";

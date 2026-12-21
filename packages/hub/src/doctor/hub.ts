@@ -1,6 +1,6 @@
+import { type CheckResult, changed, isShapeError, ok, skipped } from "@vibetribe/infra";
 import { DESKTOP_ENTRYPOINT, isDesktopId, parsePortNumber } from "@vibetribe/protocol";
 import type { HubState } from "../state";
-import { type CheckResult, changed, isShapeError, ok, skipped } from "./check";
 
 type Range = readonly [number, number];
 

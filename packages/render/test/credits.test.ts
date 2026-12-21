@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { VARIANTS } from "../src/model";
-import { render } from "../src/render";
+import { renderSession as render } from "../src/sessions/render";
 import { C } from "../src/theme";
+import { VARIANTS } from "../src/variant";
 
 describe("API credits key", () => {
   it.each(VARIANTS)("says API and Credits with an open-page arrow (%s)", (variant) => {

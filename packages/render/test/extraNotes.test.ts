@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { VARIANTS } from "../src/model";
-import { render } from "../src/render";
+import { renderSession as render } from "../src/sessions/render";
+import { VARIANTS } from "../src/variant";
 
 const tile = (note: string) =>
   ({ kind: "extra", used: null, limit: null, ratio: null, note }) as const;

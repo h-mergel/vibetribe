@@ -14,6 +14,11 @@ describe("background file format", () => {
     expect(parseBackgrounds(serializeBackgrounds(savedFile))).toEqual(savedFile);
   });
 
+  it("ignores a gitlab part an older version left in the file", () => {
+    const old = { ...JSON.parse(serializeBackgrounds(savedFile)), gitlab: { units: [] } };
+    expect(parseBackgrounds(JSON.stringify(old))).toEqual(savedFile);
+  });
+
   it("returns null for an unreadable file and skips unreadable entries", () => {
     expect(parseBackgrounds("not json")).toBeNull();
     expect(parseBackgrounds('{"v":2,"savedAt":1,"sessions":[]}')).toBeNull();

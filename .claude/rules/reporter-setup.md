@@ -2,7 +2,7 @@
 paths:
   - "packages/reporter/**"
   - "packages/protocol/**"
-  - "packages/plugin/src/setup/**"
+  - "packages/plugin-code/src/setup/**"
   - "packages/hub/src/compose.ts"
   - "packages/hub/src/sessions/ports.ts"
 ---
@@ -11,7 +11,7 @@ paths:
 
 - Reporter failures never reach Claude Code: exit 0 always, no stdout in hook roles.
 - Only a click in the Property Inspector changes `~/.claude/settings.json` (`SetupController.handle`). Start, `refresh` and opening the page only read (`setupState`). The plugin itself writes the token and port file in `%USERPROFILE%\.vibetribe` (on a Mac `~/.vibetribe`) at start.
-- The hooks start the copy `~/.vibetribe/reporter.mjs` (per host), not `dist/`. A reporter change takes effect once that copy is replaced atomically; users see `Setup` until they click "Update hooks", and then "Update in WSL" if WSL is set up (`setupError`). Any change to the bundle fails `packages/reporter/test/fingerprint.test.ts` until `REPORTER_SHA256` is updated in the same commit, with the reason in the commit body.
+- The hooks start the copy `~/.vibetribe/reporter.mjs` (per host), not `dist/`. A reporter change takes effect once that copy is replaced atomically; users see `Setup` until they click "Update", and then "Update in WSL" if WSL is set up (`setupError`). Any change to the bundle fails `packages/reporter/test/fingerprint.test.ts` until `REPORTER_SHA256` is updated in the same commit, with the reason in the commit body.
 - The reporter reads the port file on every call next to the token (`hubUrlOf`). A `hubUrl` in `config.json` wins; `http://127.0.0.1:43710` from older setups doesn't count.
 - Hooks and the opencode plugin know WSL by `WSL_DISTRO_NAME`, else by `distro` in `config.json`, written by setup (`detectHost`, ADR 0018): services, SSH and `sudo` start processes without the variable.
 - Windows hooks run `%USERPROFILE%\.vibetribe\node-<version>.exe`, a copy of Stream Deck's Node. An existing copy is never overwritten, because Windows locks it while a hook runs. Other copies are deleted only after `settings.json` is written, except the one the previous settings name, and delete failures don't count.

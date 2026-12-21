@@ -1,26 +1,10 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_PORT } from "@vibetribe/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { GUARDED_PORTS } from "../../../test/real-ports-guard.mjs";
-import {
-  backgroundFilePorts,
-  createFileLog,
-  dataDirOf,
-  FALLBACK_PORTS,
-  readHubToken,
-  windowsHubConfig,
-  wslDistro,
-} from "../src/compose";
+import { FALLBACK_PORTS, readHubToken, windowsHubConfig, wslDistro } from "../src/compose";
 import { runClaudeVersion } from "../src/usage/cli";
 
 let dirs: string[] = [];
@@ -34,34 +18,6 @@ afterEach(() => {
   dirs = [];
 });
 
-describe("createFileLog", () => {
-  it("creates the directory, appends timestamped lines and rotates at 1 MB keeping 5 files", () => {
-    const dir = join(temp(), "logs");
-    const log = createFileLog(dir, "plugin");
-    log("hello");
-    expect(readFileSync(join(dir, "plugin.log"), "utf8")).toMatch(/^\d{4}-\d\d-\d\dT.* hello\n$/);
-    writeFileSync(join(dir, "plugin.log"), "x".repeat(1_000_001));
-    for (let i = 0; i < 6; i++) {
-      log(`round ${i}`);
-      writeFileSync(join(dir, "plugin.log"), "x".repeat(1_000_001));
-    }
-    expect(readdirSync(dir).sort()).toEqual([
-      "plugin.1.log",
-      "plugin.2.log",
-      "plugin.3.log",
-      "plugin.4.log",
-      "plugin.log",
-    ]);
-    expect(statSync(join(dir, "plugin.1.log")).size).toBe(1_000_001);
-  });
-
-  it("never throws when the directory cannot be created", () => {
-    const file = join(temp(), "not-a-dir");
-    writeFileSync(file, "");
-    expect(() => createFileLog(join(file, "logs"), "hub")("x")).not.toThrow();
-  });
-});
-
 describe("readHubToken and dataDirOf", () => {
   it("reads and trims the token, null when missing or empty", () => {
     const home = temp();
@@ -72,11 +28,6 @@ describe("readHubToken and dataDirOf", () => {
     expect(readHubToken(home)).toBe("abc");
     writeFileSync(join(dir, "token"), " \n");
     expect(readHubToken(home)).toBeNull();
-  });
-
-  it("prefers APPDATA and falls back to the roaming path under home", () => {
-    expect(dataDirOf({ APPDATA: "C:\\A" }, "C:\\H")).toBe(join("C:\\A", "vibetribe"));
-    expect(dataDirOf({}, "C:\\H")).toBe(join("C:\\H", "AppData", "Roaming", "vibetribe"));
   });
 });
 
@@ -311,17 +262,7 @@ describe("windowsHubConfig looks for claude.exe again", () => {
   });
 });
 
-describe("backgroundFilePorts", () => {
-  it("reads null without a file, creates the folder and replaces the file atomically", async () => {
-    const path = join(temp(), "vibetribe", "background.json");
-    const ports = backgroundFilePorts(path);
-    expect(await ports.load()).toBeNull();
-    await ports.save('{"v":1,"sessions":[]}');
-    await ports.save('{"v":1,"sessions":[1]}');
-    expect(await ports.load()).toBe('{"v":1,"sessions":[1]}');
-    expect(readdirSync(join(path, ".."))).toEqual(["background.json"]);
-  });
-
+describe("windowsHubConfig data folder", () => {
   it("windowsHubConfig keeps the file next to the usage cache under the data folder", async () => {
     const home = temp();
     const appdata = join(home, "Roaming");
@@ -354,20 +295,5 @@ describe("backgroundFilePorts", () => {
       at: 7,
     });
     expect(readdirSync(dir)).toEqual(["usage-cache.json"]);
-  });
-
-  it("writes through a temp file: a failed write leaves the old file untouched", async () => {
-    const path = join(temp(), "background.json");
-    const ports = backgroundFilePorts(path);
-    await ports.save("old");
-    // a directory where the temp file goes makes the next write fail before the rename
-    mkdirSync(`${path}.tmp`);
-    await expect(ports.save("new")).rejects.toThrow();
-    expect(await ports.load()).toBe("old");
-  });
-
-  it("an unreadable file is an error, not an empty list", async () => {
-    const dir = temp();
-    await expect(backgroundFilePorts(dir).load()).rejects.toThrow();
   });
 });

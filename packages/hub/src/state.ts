@@ -1,5 +1,4 @@
 import type { AuthState, ExtraView, SessionView, WindowId, WindowView } from "@vibetribe/core";
-import type { GitlabView } from "./gitlab/poller";
 
 export type Health = "ok" | "stale" | "missing";
 
@@ -32,8 +31,6 @@ export interface HubState {
     loginExpiresAt: number | null;
   };
   sources: Record<string, SourceHealth>;
-  /** The GitLab pipelines (opt-in); null exactly when GitLab is off. */
-  gitlab: GitlabView | null;
   recent: RecentEvent[];
   invalidEnvelopes: number;
 }

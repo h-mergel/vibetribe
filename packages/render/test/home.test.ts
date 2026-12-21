@@ -1,9 +1,11 @@
 import type { SessionState, SessionView } from "@vibetribe/core";
 import { describe, expect, it } from "vitest";
-import { homeTile } from "../src/fromCore";
-import { type HomeTile, type Tile, VARIANTS } from "../src/model";
-import { render } from "../src/render";
+import { homeTile } from "../src/sessions/fromCore";
+import type { HomeTile, SessionTile } from "../src/sessions/model";
+import { renderSession as render } from "../src/sessions/render";
 import { C } from "../src/theme";
+import { VARIANTS } from "../src/variant";
+import { noBreath, stepBreath } from "./fakeBreath";
 
 const NOW = 1_000_000;
 
@@ -32,7 +34,7 @@ const session = (
   ...over,
 });
 
-const still = { now: NOW, animated: new Set<string>() };
+const still = { now: NOW, animated: new Set<string>(), breath: noBreath };
 const tile = (over: Partial<HomeTile> = {}): HomeTile => ({
   kind: "home",
   top: null,
@@ -46,7 +48,7 @@ const isRing = (el: string): boolean =>
   el.includes('fill="none"') && el.includes(`stroke="${C.line}"`);
 
 describe.each(VARIANTS)("home tile (%s)", (variant) => {
-  const draw = (m: Tile): string => render(m, { variant });
+  const draw = (m: SessionTile): string => render(m, { variant });
 
   it.each([
     ["needs_permission", C.permission],
@@ -127,13 +129,37 @@ describe.each(VARIANTS)("home tile (%s)", (variant) => {
     expect(width(frame("missing"))).toBeGreaterThan(width(frame("stale")));
   });
 
-  it("the back key is only a centred left arrow in ink: no text, no ring", () => {
+  it("the back key is a return arrow in ink: up, then left with an arrowhead; no text, no ring", () => {
     const svg = draw({ kind: "back" });
-    expect(svg).toContain('d="M92 72H52M68 54L50 72L68 90"');
+    expect(svg).toContain('d="M99 105V56H45M62 39L45 56L62 73"');
+    const d = /<g id="vt-back-glyph"><path d="([^"]+)"/.exec(svg)?.[1] ?? "";
+    for (const n of d.match(/\d+/g) ?? []) {
+      expect(Number(n)).toBeGreaterThanOrEqual(10);
+      expect(Number(n)).toBeLessThanOrEqual(134);
+    }
     expect(svg).toContain(`stroke="${C.ink}"`);
+    expect(svg).toContain('stroke-width="8"');
     expect(svg).toContain('stroke-linecap="round"');
+    expect(svg).toContain('stroke-linejoin="round"');
     expect(svg).not.toContain("<text");
     expect(svg).not.toContain("<circle");
+    expect(svg).not.toContain('id="vt-frame"');
+  });
+
+  it("a back key with stale health has the thin amber frame", () => {
+    const svg = draw({ kind: "back", health: "stale" });
+    const frame = /<rect id="vt-frame"[^>]*\/>/.exec(svg)?.[0] ?? "";
+    expect(frame).toContain(`stroke="${C.permission}"`);
+    expect(svg).toContain('id="vt-back-glyph"');
+  });
+
+  it("a back key with missing health has the thick red frame", () => {
+    const frameOf = (health: "stale" | "missing") =>
+      /<rect id="vt-frame"[^>]*\/>/.exec(draw({ kind: "back", health }))?.[0] ?? "";
+    const width = (frame: string) => Number(/stroke-width="([\d.]+)"/.exec(frame)?.[1]);
+    const frame = frameOf("missing");
+    expect(frame).toContain(`stroke="${C.error}"`);
+    expect(width(frame)).toBeGreaterThan(width(frameOf("stale")));
   });
 });
 
@@ -185,9 +211,14 @@ describe("homeTile", () => {
 
   it("the top dot breathes only when the deck says that session breathes", () => {
     const fresh = session("a", "needs_permission", { episodeSince: NOW });
-    expect(homeTile([fresh], { now: NOW, animated: new Set(["a"]) }).top?.level).toBe(0.35);
+    expect(
+      homeTile([fresh], { now: NOW, animated: new Set(["a"]), breath: stepBreath(NOW, 0.35) }).top
+        ?.level,
+    ).toBe(0.35);
     expect(homeTile([fresh], still).top?.level).toBe(1);
     const other = session("b", "needs_input", { episodeSince: NOW });
-    expect(homeTile([fresh, other], { now: NOW, animated: new Set(["b"]) }).top?.level).toBe(1);
+    expect(
+      homeTile([fresh, other], { now: NOW, animated: new Set(["b"]), breath: noBreath }).top?.level,
+    ).toBe(1);
   });
 });

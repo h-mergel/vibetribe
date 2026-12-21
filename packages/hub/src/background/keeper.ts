@@ -1,4 +1,5 @@
 import type { CompactedMark } from "@vibetribe/core";
+import type { TextFilePorts } from "@vibetribe/infra";
 import type { Hub } from "../hub";
 import {
   BACKGROUND_REFRESH_MS,
@@ -8,11 +9,7 @@ import {
 } from "./records";
 
 /** Port to the saved background jobs (%APPDATA%\vibetribe\background.json in the plugin). */
-export interface BackgroundPorts {
-  /** The saved text; null when there is none. */
-  load(): Promise<string | null>;
-  save(text: string): Promise<void>;
-}
+export type BackgroundPorts = TextFilePorts;
 
 /** While writes keep failing (locked file, full disk), the next attempt waits at least this long. */
 export const BACKGROUND_RETRY_MS = 30_000;

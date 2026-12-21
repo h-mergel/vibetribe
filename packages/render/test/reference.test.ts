@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { REFERENCE_SAMPLES } from "../scripts/reference-samples";
-import { VARIANTS, type Variant } from "../src/model";
-import { render } from "../src/render";
+import { renderAny as render } from "../scripts/render-any";
+import { VARIANTS, type Variant } from "../src/variant";
 
 /** The Claude Design handoff (v2): 52 reference SVGs per variant, rendered by the reference renderer. */
 const REFERENCE = join(import.meta.dirname, "../../../docs/design/handoff-2026-10-13/reference");

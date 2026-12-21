@@ -8,19 +8,6 @@ export const nodeDirPort: DirPort = {
   read: (path) => readFile(path, "utf8"),
 };
 
-export function isProcessAlive(
-  pid: number,
-  kill: (pid: number, signal: number) => unknown = process.kill.bind(process),
-): boolean {
-  try {
-    kill(pid, 0);
-    return true;
-  } catch (err) {
-    // EPERM: the process exists but belongs to someone else
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
 export type Exec = (file: string, args: string[]) => Promise<string>;
 
 /** Runs a Windows helper (PowerShell, wsl.exe) with a 15 s timeout, decoding its stdout. */

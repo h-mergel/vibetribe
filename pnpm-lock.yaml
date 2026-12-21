@@ -12,8 +12,8 @@ importers:
         specifier: ^2.5.15
         version: 2.5.15
       '@elgato/cli':
-        specifier: ^1.10.3
-        version: 1.10.3(@types/node@24.19.2)
+        specifier: ^1.10.7
+        version: 1.10.7(@types/node@24.19.2)
       '@types/node':
         specifier: ^24
         version: 24.19.2
@@ -29,11 +29,20 @@ importers:
 
   packages/core: {}
 
+  packages/deck:
+    dependencies:
+      '@vibetribe/infra':
+        specifier: workspace:*
+        version: link:../infra
+
   packages/hub:
     dependencies:
       '@vibetribe/core':
         specifier: workspace:*
         version: link:../core
+      '@vibetribe/infra':
+        specifier: workspace:*
+        version: link:../infra
       '@vibetribe/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -42,17 +51,56 @@ importers:
         specifier: ^0.28.2
         version: 0.28.2
 
-  packages/plugin:
+  packages/infra: {}
+
+  packages/pipelines:
+    dependencies:
+      '@vibetribe/infra':
+        specifier: workspace:*
+        version: link:../infra
+
+  packages/plugin-ci:
     dependencies:
       '@elgato/streamdeck':
-        specifier: 3.0.2
-        version: 3.0.2
+        specifier: 3.0.8
+        version: 3.0.8
+      '@vibetribe/deck':
+        specifier: workspace:*
+        version: link:../deck
+      '@vibetribe/infra':
+        specifier: workspace:*
+        version: link:../infra
+      '@vibetribe/pipelines':
+        specifier: workspace:*
+        version: link:../pipelines
+      '@vibetribe/render':
+        specifier: workspace:*
+        version: link:../render
+    devDependencies:
+      '@resvg/resvg-js':
+        specifier: ^2.6.2
+        version: 2.6.2
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+
+  packages/plugin-code:
+    dependencies:
+      '@elgato/streamdeck':
+        specifier: 3.0.8
+        version: 3.0.8
       '@vibetribe/core':
         specifier: workspace:*
         version: link:../core
+      '@vibetribe/deck':
+        specifier: workspace:*
+        version: link:../deck
       '@vibetribe/hub':
         specifier: workspace:*
         version: link:../hub
+      '@vibetribe/infra':
+        specifier: workspace:*
+        version: link:../infra
       '@vibetribe/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -149,23 +197,20 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@elgato/cli@1.10.3':
-    resolution: {integrity: sha512-xupuDFFgvTTy8hUfvDbI3iEMhajGrqhlVI7KE3z3fibBPdd9y4y+TjE9DzXewSYU2qqDmdEfrXDE2LnW9kgDPg==}
+  '@elgato/cli@1.10.7':
+    resolution: {integrity: sha512-yKSBecDjGdrbLdoqONwDWedYd3RDR1VcQ/rR8315lUx3hIkpCEsDEE0zUzTyHasCmm/WRA1iBAE7V4YUteOGsQ==}
     engines: {node: '>=20.1.0'}
     hasBin: true
 
-  '@elgato/schemas@0.5.2':
-    resolution: {integrity: sha512-o3WKn69nKh4orOJZdB5Ei3OXktscFOzSO2s4mIlEEkO+wvs/b38IjSzV/dOFKjux2crTWobAmw7W1d5Vm+VucQ==}
+  '@elgato/schemas@0.7.0':
+    resolution: {integrity: sha512-Xmjfj379zgNCZHMTXrai1+WSFVELNFJz8zK8CY+v1L5+FAm1ynr+ssXZ+LQY6OtxghsnRc/lutRkHOAjGoYz+g==}
 
-  '@elgato/schemas@0.5.3':
-    resolution: {integrity: sha512-S/r+ToNqz6qPy8Kzizt+hQDjICFMgLYXy/b8h7OZ4FpSHTZtWPjh6zAn9iidwPoXR3qs55zM4Oh9JRhIfKVopw==}
-
-  '@elgato/streamdeck@3.0.2':
-    resolution: {integrity: sha512-apVu9j08QlfdkEjs8ZCSXCHL7qXzNk/9e2Ey9gcPqT5NNzLdLKGiM8Y6Xx5Qmk/t/U+VbZtPCbXk/2r7L1QTRg==}
+  '@elgato/streamdeck@3.0.8':
+    resolution: {integrity: sha512-e/S82ya6GybeoIKRF1rOUPDAWMy1Acjt6bU9n+OAplY+wb1Voj740AF7Nhv8UClRDAxTe+dOgU7y2gbR7JF5qQ==}
     engines: {node: '>=20.5.1'}
 
-  '@elgato/utils@0.6.1':
-    resolution: {integrity: sha512-R3YZWdBlg1ffLny8EmAaZuh7qe+FahGHHwVzCUixnhZObuq4UPhv25ev+PxzgeJRwtpP6P/TVqOw7FFIYThllg==}
+  '@elgato/utils@0.7.1':
+    resolution: {integrity: sha512-18fz7p4N94Kd0bJqzxV8EhmNIxFvEAzRmkCzluuuXisxkomHkK/9Oc/23UXIp3PGn2WPADiLNqE2x+Tb7Qec4Q==}
 
   '@esbuild/aix-ppc64@0.28.2':
     resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
@@ -652,6 +697,9 @@ packages:
 
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
+
+  '@streamdeck/core@0.1.2':
+    resolution: {integrity: sha512-P6u8gUfN3uRSHKD59TnP7chnwfknb7QhgwkhMk2SvqPDhcHJnx6FXn3TKrP0nLmvDOSWgjVHIc7Gut43FIA53Q==}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -1263,8 +1311,8 @@ packages:
     resolution: {integrity: sha512-xYqdZFUK/VYazNl/oCDYN+3WloWQwMfZxBoiNt6qNyk+xfOdi598muWE42rNZFp1kNOiqW936q5RhUdnpqElSg==}
     engines: {node: '>=18'}
 
-  zod@3.25.76:
-    resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
 
@@ -1303,9 +1351,9 @@ snapshots:
   '@biomejs/cli-win32-x64@2.5.15':
     optional: true
 
-  '@elgato/cli@1.10.3(@types/node@24.19.2)':
+  '@elgato/cli@1.10.7(@types/node@24.19.2)':
     dependencies:
-      '@elgato/schemas': 0.5.3
+      '@elgato/schemas': 0.7.0
       '@humanwhocodes/momoa': 3.3.13
       '@zip.js/zip.js': 2.24.0
       ajv: 8.20.0
@@ -1323,22 +1371,20 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
-  '@elgato/schemas@0.5.2': {}
+  '@elgato/schemas@0.7.0': {}
 
-  '@elgato/schemas@0.5.3': {}
-
-  '@elgato/streamdeck@3.0.2':
+  '@elgato/streamdeck@3.0.8':
     dependencies:
-      '@elgato/schemas': 0.5.2
-      '@elgato/utils': 0.6.1
+      '@elgato/utils': 0.7.1
+      '@streamdeck/core': 0.1.2
       ws: 8.22.0
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@elgato/utils@0.6.1':
+  '@elgato/utils@0.7.1':
     dependencies:
-      zod: 3.25.76
+      zod: 4.6.7
 
   '@esbuild/aix-ppc64@0.28.2':
     optional: true
@@ -1653,6 +1699,11 @@ snapshots:
     optional: true
 
   '@rolldown/pluginutils@1.0.1': {}
+
+  '@streamdeck/core@0.1.2':
+    dependencies:
+      '@elgato/schemas': 0.7.0
+      '@elgato/utils': 0.7.1
 
   '@types/chai@5.2.3':
     dependencies:
@@ -2113,4 +2164,4 @@ snapshots:
 
   yoctocolors@2.2.0: {}
 
-  zod@3.25.76: {}
+  zod@4.6.7: {}

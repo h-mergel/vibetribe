@@ -1,5 +1,5 @@
+import { changed, ok, skipped } from "@vibetribe/infra";
 import { describe, expect, it } from "vitest";
-import { changed, ok, skipped } from "../src/doctor/check";
 import { checkSessionFiles, type ProcessCheck, type SessionFileText } from "../src/doctor/sessions";
 
 const DESKTOP_ID = "local_0a1b2c3d-0000-4000-8000-00000000000a";

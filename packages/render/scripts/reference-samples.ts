@@ -1,11 +1,11 @@
-import type { Tile } from "../src/model";
+import type { AnyTile } from "./render-any";
 
 /**
  * The SAMPLES of docs/design/handoff-2026-10-13/tools/build.mjs, copied verbatim except one field:
  * the reference model writes `jumping: true`, ours `flash: "jumping"` (same output, plus "No link").
  * reference/<variant>/<name>.svg was rendered from exactly these models.
  */
-export const REFERENCE_SAMPLES: Record<string, Tile> = {
+export const REFERENCE_SAMPLES: Record<string, AnyTile> = {
   "slot-needs_permission": {
     kind: "slot",
     state: "needs_permission",

@@ -1,6 +1,6 @@
 import type { SessionView } from "@vibetribe/core";
+import { changed, ok, skipped } from "@vibetribe/infra";
 import { describe, expect, it } from "vitest";
-import { changed, ok, skipped } from "../src/doctor/check";
 import {
   checkHubState,
   checkPortFile,
@@ -63,7 +63,6 @@ const state = (o: Partial<HubState> = {}): HubState => ({
     "sessions:win": { health: "ok", lastAt: 1, error: null },
   },
   recent: [],
-  gitlab: null,
   invalidEnvelopes: 0,
   ...o,
 });

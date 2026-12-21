@@ -13,7 +13,8 @@
       "!probes",
       "!docs/design/handoff-*",
       "!**/__snapshots__",
-      "!packages/plugin/dev.h2k.vibetribe.sdPlugin/imgs"
+      "!packages/plugin-code/dev.h2k.vibetribe.sdPlugin/imgs",
+      "!packages/plugin-ci/dev.h2k.vibetribe-ci.sdPlugin/imgs"
     ]
   },
   "formatter": {

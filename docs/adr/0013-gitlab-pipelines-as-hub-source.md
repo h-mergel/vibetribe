@@ -1,6 +1,6 @@
 # 0013: GitLab pipelines as an opt-in source in the hub
 
-- Status: accepted (2026-12-05); extends 0001, 0003 and 0006
+- Status: accepted (2026-12-05), superseded in part by 0020; extends 0001, 0003 and 0006
 
 ## Context
 - The user wants to see the state of their GitLab pipelines at a glance and jump to the problem with one press, like the Claude live key (spec `2026-12-05-gitlab-pipelines-design.md`).

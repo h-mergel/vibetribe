@@ -5,6 +5,7 @@ paths:
 
 # Core domain
 
+- `core` holds only the domain. The frame scheduler, breath and key bookkeeping live in `packages/deck`; `core` knows nothing about frames, keys or devices.
 - A session's end doesn't stop late events: don't bypass the store's tombstones (60 s).
 - `HostKind` is `windows | wsl | mac | remote`; `mac` is this Mac (badge `MAC`, host id `mac`), `remote` another machine (`hostKindOf` keeps the reporter's `os`).
 - The badge follows `hostKind` only (`badgeOf`). `entrypoint` and `hostSessionId` only choose the jump link (`jumpUrlFor`). `APP` and `?` exist only in the fixed handoff samples (`OriginBadge` in `render`).

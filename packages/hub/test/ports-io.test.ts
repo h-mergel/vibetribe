@@ -1,29 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  credentialPaths,
-  isProcessAlive,
-  windowsCreationTimes,
-  wslHome,
-  wslReadStat,
-} from "../src/sessions/ports";
+import { credentialPaths, windowsCreationTimes, wslHome, wslReadStat } from "../src/sessions/ports";
 
 const errno = (code: string) => Object.assign(new Error(code), { code });
-
-describe("isProcessAlive (injected kill)", () => {
-  it("EPERM means alive, ESRCH means gone, success means alive", () => {
-    expect(
-      isProcessAlive(1, () => {
-        throw errno("EPERM");
-      }),
-    ).toBe(true);
-    expect(
-      isProcessAlive(1, () => {
-        throw errno("ESRCH");
-      }),
-    ).toBe(false);
-    expect(isProcessAlive(1, () => true)).toBe(true);
-  });
-});
 
 describe("windowsCreationTimes", () => {
   it("builds only digits into the CIM filter (pids are truncated)", async () => {

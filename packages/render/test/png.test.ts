@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { SlotTile } from "../src/model";
 import { boxOf, dejavuDir, renderPixels, svgToPng } from "../src/png";
-import { render } from "../src/render";
+import type { SlotTile } from "../src/sessions/model";
+import { renderSession as render } from "../src/sessions/render";
 import { svgDoc, text } from "../src/svg";
 
 describe("svgToPng", () => {

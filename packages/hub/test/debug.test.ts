@@ -29,6 +29,7 @@ describe("renderDebugHtml", () => {
     expect(html).toContain("working");
     expect(html).toContain("sessions:win");
     expect(html).toContain('http-equiv="refresh"');
+    expect(html).not.toMatch(/gitlab/i);
   });
 
   it("escapes a script payload in every string field and never emits a raw <script", () => {

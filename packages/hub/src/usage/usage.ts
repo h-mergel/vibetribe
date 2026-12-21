@@ -5,8 +5,9 @@ import {
   type ExtraInput,
   type WindowInput,
 } from "@vibetribe/core";
+import { UNEXPECTED_RESPONSE } from "@vibetribe/infra";
 import { isFiniteNumber, isObj, type Obj } from "@vibetribe/protocol";
-import { getOAuthJson, type OAuthFailure, UNEXPECTED_RESPONSE } from "../oauth";
+import { getOAuthJson, type OAuthFailure } from "../oauth";
 
 export const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 

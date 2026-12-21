@@ -1,8 +1,9 @@
 import { dirname, relative } from "node:path";
+import { type CheckResult, changed, ok, skipped } from "@vibetribe/infra";
 import { desktopSessionRoots, parseLastFocusedAt, scanDesktopSessions } from "../focus/desktop";
 import { desktopConfigFiles, firstDesktopConfig, pinnedIds, pinnedOrderOf } from "../pins/desktop";
 import type { DirPort } from "../sessions/sources";
-import { type CheckResult, changed, codeOf, hoursBetween, ok, skipped } from "./check";
+import { codeOf, hoursBetween } from "./check";
 
 export interface DesktopCheckPorts {
   /** Claude Desktop's possible folders in the hub's order (`desktopDirs`) */

@@ -1,7 +1,9 @@
 import type { SessionState, SessionView } from "@vibetribe/core";
-import { extraTile, homeTile, inboxTile, limitTile, slotTile } from "../src/fromCore";
-import type { PipelineTile, PipelineTileState, StatusTile, Tile } from "../src/model";
+import type { PipelineTile, PipelineTileState } from "../src/pipelines/model";
+import { extraTile, homeTile, inboxTile, limitTile, slotTile } from "../src/sessions/fromCore";
+import type { StatusTile } from "../src/sessions/model";
 import { REFERENCE_SAMPLES } from "./reference-samples";
+import type { AnyTile } from "./render-any";
 
 const NOW = Date.UTC(2026, 9, 10, 12, 0);
 const TZ = "Europe/Berlin";
@@ -38,8 +40,10 @@ const STATES: SessionState[] = [
   "no_signal",
 ];
 const bg = { count: 3, kinds: { shell: 2, agent: 1, monitor: 0, other: 0 }, stale: false };
-const still = { now: NOW, animated: false };
-const calmDeck = { now: NOW, animated: new Set<string>() };
+/** Sample breath: the first step of an episode that starts at NOW. */
+const breath = (): { level: number; clockAt: number } => ({ level: 0.35, clockAt: NOW });
+const still = { now: NOW, animated: false, breath };
+const calmDeck = { now: NOW, animated: new Set<string>(), breath };
 const base = sessionView;
 const HOME_MIX: SessionView[] = (
   ["needs_permission", "error", "done_unseen", "working", "idle", "no_signal", "idle"] as const
@@ -60,15 +64,7 @@ const pipelineModel = (over: Partial<PipelineTile> = {}): PipelineTile => ({
   ...over,
 });
 
-const FIVE_ROWS: StatusTile["rows"] = [
-  { source: "WIN", health: "ok" },
-  { source: "WSL", health: "ok" },
-  { source: "REM", health: "off" },
-  { source: "LIM", health: "stale" },
-  { source: "CI", health: "missing" },
-];
-
-/** The status rows of a Mac (no WSL row, GitLab off). */
+/** The status rows of a Mac (no WSL row). */
 const MAC_ROWS: StatusTile["rows"] = [
   { source: "MAC", health: "ok" },
   { source: "REM", health: "ok" },
@@ -77,11 +73,11 @@ const MAC_ROWS: StatusTile["rows"] = [
 
 /**
  * GitLab tiles as the deck builds them (plugin `pipelinesTile`, `pipelineTile`): every state, a
- * running fix, the badges, the notes, overflow, and the status key with its fifth row.
+ * running fix, the badges, the notes and overflow.
  */
-function pipelineSamples(): [string, Tile][] {
+function pipelineSamples(): [string, AnyTile][] {
   return [
-    ...PIPELINE_STATES.map((state): [string, Tile] => [
+    ...PIPELINE_STATES.map((state): [string, AnyTile] => [
       `core-pipeline-${state}`,
       pipelineModel({ state, ...(state === "failed" ? { level: 1 } : {}) }),
     ]),
@@ -108,8 +104,7 @@ function pipelineSamples(): [string, Tile][] {
       pipelineModel({ state: "manual", schedule: true, note: "As of 14:32" }),
     ],
     ["core-pipeline-set-token", pipelineModel({ project: "", label: "", note: "Set token" })],
-    ["core-pipeline-off", pipelineModel({ project: "", label: "", note: "GitLab off" })],
-    ...PIPELINE_STATES.map((state): [string, Tile] => [
+    ...PIPELINE_STATES.map((state): [string, AnyTile] => [
       `core-pipelines-${state}`,
       { kind: "pipelines", top: { state }, others: [], overflow: 0, health: "ok" },
     ]),
@@ -145,30 +140,12 @@ function pipelineSamples(): [string, Tile][] {
         health: "missing",
       },
     ],
-    [
-      "core-pipelines-off",
-      { kind: "pipelines", top: null, others: [], overflow: 0, note: "GitLab off" },
-    ],
-    ["core-status-ci-down", { kind: "status", rows: FIVE_ROWS }],
-    ["core-status-ci-expanded", { kind: "status", expanded: true, rows: FIVE_ROWS }],
-    [
-      "core-status-ci-expanded-alert",
-      { kind: "status", expanded: true, alert: "Port in use", rows: FIVE_ROWS },
-    ],
-    [
-      "core-status-ci-ok-alert",
-      {
-        kind: "status",
-        alert: "Setup",
-        rows: FIVE_ROWS.map((r) => ({ ...r, health: "ok" as const })),
-      },
-    ],
   ];
 }
 
 /** Tiles built from core views the way the deck builds them (English notes, seconds, flashes). */
-export const CORE_SAMPLES: [string, Tile][] = [
-  ...STATES.map((state): [string, Tile] => [
+export const CORE_SAMPLES: [string, AnyTile][] = [
+  ...STATES.map((state): [string, AnyTile] => [
     `core-slot-${state}`,
     slotTile(
       {
@@ -182,7 +159,7 @@ export const CORE_SAMPLES: [string, Tile][] = [
       { ...still, tick: 1 },
     ),
   ]),
-  ...STATES.map((state): [string, Tile] => [
+  ...STATES.map((state): [string, AnyTile] => [
     `core-opencode-${state}`,
     slotTile(
       {
@@ -206,7 +183,7 @@ export const CORE_SAMPLES: [string, Tile][] = [
     "core-slot-breath-low",
     slotTile(
       { ...base, state: "needs_permission", episodeSince: NOW },
-      { now: NOW, animated: true },
+      { now: NOW, animated: true, breath },
     ),
   ],
   ["core-slot-compacted", slotTile({ ...base, state: "idle", compacted: true }, still)],
@@ -406,7 +383,7 @@ export const CORE_SAMPLES: [string, Tile][] = [
   ],
   ["core-home-empty", homeTile([], calmDeck)],
   ...(["needs_permission", "needs_input", "error", "done_unseen"] as const).map(
-    (state): [string, Tile] => [`core-home-${state}`, homeTile([{ ...base, state }], calmDeck)],
+    (state): [string, AnyTile] => [`core-home-${state}`, homeTile([{ ...base, state }], calmDeck)],
   ),
   ["core-home-working", homeTile([{ ...base, state: "working" }], calmDeck)],
   [
@@ -414,6 +391,7 @@ export const CORE_SAMPLES: [string, Tile][] = [
     homeTile([{ ...base, state: "needs_input", episodeSince: NOW }], {
       now: NOW,
       animated: new Set([base.id]),
+      breath,
     }),
   ],
   ["core-home-full", homeTile(HOME_MIX, calmDeck)],
@@ -427,6 +405,8 @@ export const CORE_SAMPLES: [string, Tile][] = [
   ["core-home-stale", { ...homeTile(HOME_MIX, calmDeck), health: "stale" }],
   ["core-home-down", { ...homeTile(HOME_MIX, calmDeck), health: "missing" }],
   ["core-back", { kind: "back" }],
+  ["core-back-stale", { kind: "back", health: "stale" }],
+  ["core-back-missing", { kind: "back", health: "missing" }],
   ["core-credits", { kind: "credits" }],
   ...pipelineSamples(),
   [
@@ -469,7 +449,7 @@ export const CORE_SAMPLES: [string, Tile][] = [
  * Every tile the gallery shows and `pnpm tiles:measure` checks: the 52 reference models of the
  * Claude Design handoff plus the tiles built from core views.
  */
-export const GALLERY_SAMPLES: [string, Tile][] = [
+export const GALLERY_SAMPLES: [string, AnyTile][] = [
   ...Object.entries(REFERENCE_SAMPLES),
   ...CORE_SAMPLES,
 ];

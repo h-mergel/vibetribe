@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { clampNum, clockParts, isInactiveNote, splitEuro } from "../src/labels";
+import { clampNum, clockParts } from "../src/clock";
+import { isInactiveNote, splitEuro } from "../src/sessions/labels";
 
 const clock = (wait: number): string => clockParts(wait).join(" ");
 

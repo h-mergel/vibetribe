@@ -16,10 +16,11 @@ Short MADR format: context, decision, alternatives, consequences. One file per d
 | [0010](0010-drift-checks-and-live-test.md) | Drift checks and a live test on Haiku | accepted |
 | [0011](0011-setup-from-the-plugin.md) | Setup from the plugin, a Node copy as hook runtime, WSL by click | accepted |
 | [0012](0012-looked-at-remote-questions.md) | Remote questions that were looked at become calm until the session has news | accepted |
-| [0013](0013-gitlab-pipelines-as-hub-source.md) | GitLab pipelines as an opt-in source in the hub | accepted |
+| [0013](0013-gitlab-pipelines-as-hub-source.md) | GitLab pipelines as an opt-in source in the hub | accepted, superseded in part by 0020 |
 | [0014](0014-macos-as-a-second-platform.md) | macOS as a second platform: platform seam, host id `mac`, keychain with lock check | accepted |
 | [0015](0015-opencode-sessions-via-a-plugin.md) | opencode sessions through a plugin inside opencode | accepted, partly superseded by 0016 |
 | [0016](0016-agent-as-a-box-around-the-origin.md) | opencode sessions show their origin in a box | accepted |
 | [0017](0017-claude-exe-from-claude-desktop.md) | `claude.exe` also from Claude Desktop | accepted |
 | [0018](0018-wsl-distribution-recorded-by-setup.md) | Setup records the WSL distribution | accepted |
 | [0019](0019-opencode-web-client-jump.md) | opencode sessions in WSL open in opencode's web client | accepted |
+| [0020](0020-two-plugins-split-by-job.md) | Two plugins, split by job | accepted |

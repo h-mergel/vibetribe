@@ -1,3 +1,4 @@
+import { type CheckResult, changed, isShapeError, ok, skipped } from "@vibetribe/infra";
 import { isObj } from "@vibetribe/protocol";
 import type { OAuthFailure } from "../oauth";
 import {
@@ -9,15 +10,7 @@ import {
   remoteValuesOf,
 } from "../remote/api";
 import { type Credentials, fetchUsage, type UsageResult } from "../usage/usage";
-import {
-  type CheckResult,
-  changed,
-  hoursBetween,
-  isShapeError,
-  ok,
-  skipped,
-  wordOf,
-} from "./check";
+import { hoursBetween, wordOf } from "./check";
 
 /**
  * The credentials texts carry a token the API checks can use (shape only; the token stays here).

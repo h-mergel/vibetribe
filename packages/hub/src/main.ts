@@ -1,8 +1,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createFileLog, readHubToken, wslDistro } from "./compose";
+import { createFileLog, platformOf } from "@vibetribe/infra";
+import { readHubToken, wslDistro } from "./compose";
 import { hubPlatform } from "./hub-platform";
-import { platformOf } from "./platform";
 import { ingressError, startHub } from "./runtime";
 
 const chosen = platformOf(process.platform, process.env);

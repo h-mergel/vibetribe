@@ -1,4 +1,4 @@
-export { detectGitBash, execText } from "./detect";
+export { detectGitBash, detectWindowsHome, execText } from "./detect";
 export {
   ensureToken,
   install,
@@ -7,4 +7,13 @@ export {
   settingsPath,
   uninstall,
 } from "./install";
-export { reporterCopyPath, type SetupState, setupState, stateOfFiles } from "./state";
+export { OPENCODE_DIRS, opencodePluginPath, opencodeStateOf } from "./opencode";
+export {
+  overallState,
+  reporterCopyPath,
+  type SetupState,
+  setupState,
+  stateOfFiles,
+  type ToolStates,
+  toolStates,
+} from "./state";

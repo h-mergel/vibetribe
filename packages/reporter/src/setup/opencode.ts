@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { writeTextIfChanged } from "./fsops";
+import type { SetupState } from "./state";
 
 const configDir = (home: string): string => join(home, ".config", "opencode");
 
@@ -8,18 +9,35 @@ const configDir = (home: string): string => join(home, ".config", "opencode");
 export const opencodePluginPath = (home: string): string =>
   join(configDir(home), "plugins", "vibetribe.js");
 
+/**
+ * Folders whose presence shows that opencode has run, relative to the home folder; the same as
+ * `hasOpencode`, which keeps its own form so the reporter bundle stays byte-identical.
+ */
+export const OPENCODE_DIRS = [".config/opencode", ".local/share/opencode"] as const;
+
 /** opencode has run on this host. */
 const hasOpencode = (home: string): boolean =>
   existsSync(configDir(home)) || existsSync(join(home, ".local", "share", "opencode"));
 
-/** False when opencode is here without exactly this plugin. */
-export function opencodeCurrent(home: string, source: string): boolean {
-  if (!hasOpencode(home)) return true;
+/** null: opencode never ran there; `plugin`: our plugin file's text, null when it is absent. */
+export function opencodeStateOf(
+  present: boolean,
+  plugin: string | null,
+  source: string,
+): SetupState | null {
+  if (!present) return null;
+  if (plugin === null) return "missing";
+  return plugin === source ? "installed" : "outdated";
+}
+
+export function opencodeState(home: string, source: string): SetupState | null {
+  let plugin: string | null;
   try {
-    return readFileSync(opencodePluginPath(home), "utf8") === source;
+    plugin = readFileSync(opencodePluginPath(home), "utf8");
   } catch {
-    return false;
+    plugin = null;
   }
+  return opencodeStateOf(hasOpencode(home), plugin, source);
 }
 
 export function installOpencode(home: string, source: string, log: (line: string) => void): void {

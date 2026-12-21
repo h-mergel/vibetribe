@@ -1,8 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { VARIANTS } from "../src/model";
 import { svgToPng } from "../src/png";
-import { render } from "../src/render";
+import { VARIANTS } from "../src/variant";
+import { renderAny } from "./render-any";
 import { GALLERY_SAMPLES } from "./samples";
 
 /**
@@ -17,7 +17,7 @@ for (const variant of VARIANTS) {
   mkdirSync(dir, { recursive: true });
   const cells: string[] = [];
   for (const [name, tile] of GALLERY_SAMPLES) {
-    const svg = render(tile, { variant });
+    const svg = renderAny(tile, { variant });
     writeFileSync(join(dir, `${name}.svg`), svg);
     writeFileSync(join(dir, `${name}.png`), svgToPng(svg));
     writeFileSync(join(dir, `${name}@72.png`), svgToPng(svg, 72));

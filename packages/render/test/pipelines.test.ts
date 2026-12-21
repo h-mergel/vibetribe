@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import {
-  type PipelinesTile,
-  type PipelineTile,
-  type PipelineTileState,
-  type Tile,
-  VARIANTS,
-} from "../src/model";
-import { render } from "../src/render";
-import { C, PIPELINE_COLOR } from "../src/theme";
+import type {
+  PipelineFamilyTile,
+  PipelinesTile,
+  PipelineTile,
+  PipelineTileState,
+} from "../src/pipelines/model";
+import { renderPipeline as render } from "../src/pipelines/render";
+import { PIPELINE_COLOR } from "../src/pipelines/theme";
+import { C } from "../src/theme";
+import { VARIANTS } from "../src/variant";
 
 const STATES: [PipelineTileState, string, string][] = [
   ["failed", "Failed", C.error],
@@ -42,7 +43,7 @@ const dot = (svg: string, i: number): string =>
   new RegExp(`<g id="vt-pipelines-glyph-${i}">(<circle [^>]*/>)</g>`).exec(svg)?.[1] ?? "";
 
 describe.each(VARIANTS)("pipeline tiles (%s)", (variant) => {
-  const draw = (m: Tile): string => render(m, { variant });
+  const draw = (m: PipelineFamilyTile): string => render(m, { variant });
 
   it("draws every pipeline state in its colour in both variants", () => {
     for (const [state, word, color] of STATES) {
@@ -90,7 +91,7 @@ describe.each(VARIANTS)("pipeline tiles (%s)", (variant) => {
     expect(noted).not.toContain("vt-clock");
   });
 
-  it("the live key shows overflow and the GitLab off note", () => {
+  it("the live key shows overflow and the Set token note", () => {
     const full = draw(
       live({ top: { state: "failed" }, others: ["running", "running"], overflow: 3 }),
     );
@@ -98,8 +99,8 @@ describe.each(VARIANTS)("pipeline tiles (%s)", (variant) => {
     expect(draw(live({ top: { state: "failed" }, overflow: 120 }))).toContain(">+99<");
     expect(full).toContain('id="vt-pipeline-glyph"');
     expect(draw(live({ top: { state: "failed" } }))).not.toContain("vt-overflow");
-    const off = draw(live({ note: "GitLab off" }));
-    expect(off).toContain(">GitLab off<");
+    const off = draw(live({ note: "Set token" }));
+    expect(off).toContain(">Set token<");
     expect(off).not.toContain("vt-pipelines-glyph-0");
     expect(off).not.toContain("vt-frame");
   });
@@ -113,7 +114,7 @@ describe.each(VARIANTS)("pipeline tiles (%s)", (variant) => {
   });
 
   it("a pipeline key without its source shows only the note", () => {
-    for (const note of ["Set token", "GitLab off"]) {
+    for (const note of ["Set token"]) {
       const svg = draw(key({ note, project: "", label: "" }));
       expect(svg).toContain(`>${note}<`);
       expect(svg).not.toContain("vt-state-word");

@@ -1,6 +1,6 @@
-import { dataDirOf, windowsHubConfig } from "./compose";
+import { dataDirFor, type Platform } from "@vibetribe/infra";
+import { windowsHubConfig } from "./compose";
 import { macHubConfig } from "./compose-mac";
-import { macDataDirOf, type Platform } from "./platform";
 import type { HubConfig } from "./runtime";
 import type { SessionSource } from "./sessions/sources";
 
@@ -28,7 +28,7 @@ export function hubPlatform(name: Platform, env: NodeJS.ProcessEnv, home: string
   if (name === "mac") {
     return {
       name,
-      dataDir: macDataDirOf(home),
+      dataDir: dataDirFor(name, env, home),
       tokenHint:
         "VibeTribe: no token at ~/.vibetribe/token, start the Stream Deck plugin once first\n",
       wsl: false,
@@ -40,7 +40,7 @@ export function hubPlatform(name: Platform, env: NodeJS.ProcessEnv, home: string
   }
   return {
     name,
-    dataDir: dataDirOf(env, home),
+    dataDir: dataDirFor(name, env, home),
     tokenHint:
       "VibeTribe: no token at %USERPROFILE%\\.vibetribe\\token, run `node reporter.mjs setup` first\n",
     wsl: true,

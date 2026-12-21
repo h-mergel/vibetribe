@@ -1,8 +1,11 @@
 import type { SessionView } from "@vibetribe/core";
 import { describe, expect, it } from "vitest";
-import { formatClock, formatDuration, formatMoney } from "../src/format";
-import { extraTile, inboxTile, limitTile, slotTile, waitSeconds } from "../src/fromCore";
-import { LEVEL_COLOR, limit as limitSvg } from "../src/shared";
+import { waitSeconds } from "../src/clock";
+import { formatClock } from "../src/format";
+import { formatDuration, formatMoney } from "../src/sessions/format";
+import { extraTile, inboxTile, limitTile, slotTile } from "../src/sessions/fromCore";
+import { LEVEL_COLOR, limit as limitSvg } from "../src/sessions/parts";
+import { noBreath, stepBreath } from "./fakeBreath";
 
 const TZ = "Europe/Berlin";
 const base: SessionView = {
@@ -25,7 +28,7 @@ const base: SessionView = {
   bridgeSessionId: null,
 };
 describe("compacted sessions", () => {
-  const ctx = { now: 0, animated: false };
+  const ctx = { now: 0, animated: false, breath: noBreath };
   it("pass the mark on only when idle", () => {
     expect(slotTile({ ...base, compacted: true }, ctx).compacted).toBe(true);
     expect(slotTile(base, ctx).compacted).toBeUndefined();
@@ -57,7 +60,7 @@ describe("waitSeconds", () => {
 describe("slotTile", () => {
   it("shows the wait in seconds and the breath level when animated", () => {
     // 65.4 s after the start: breath step 2 of 4 (600–900 ms of the 1.2 s period) -> level 1
-    const t = slotTile(permission, { now: 65_400, animated: true });
+    const t = slotTile(permission, { now: 65_400, animated: true, breath: stepBreath(65_400, 1) });
     expect(t.frame).toBe("thick");
     expect(t.level).toBe(1);
     // the clock of a breathing key is read at the start of its breath step (65.4 s -> 65.4 s)
@@ -66,38 +69,52 @@ describe("slotTile", () => {
 
   it("reads a breathing key's clock at the start of the breath step", () => {
     // 60.1 s: the step started at 60.0 s; at 59.99 s it still shows 59 s
-    expect(slotTile(permission, { now: 60_100, animated: true }).wait).toBe(60);
-    expect(slotTile(permission, { now: 60_250, animated: true }).wait).toBe(60);
-    expect(slotTile(permission, { now: 59_990, animated: true }).wait).toBe(59);
+    expect(
+      slotTile(permission, { now: 60_100, animated: true, breath: stepBreath(60_100) }).wait,
+    ).toBe(60);
+    expect(
+      slotTile(permission, { now: 60_250, animated: true, breath: stepBreath(60_250) }).wait,
+    ).toBe(60);
+    expect(
+      slotTile(permission, { now: 59_990, animated: true, breath: stepBreath(59_990) }).wait,
+    ).toBe(59);
   });
 
   it("is static (level 1) when not animated and applies the clock step", () => {
-    const t = slotTile(permission, { now: 43_500, animated: false, clockStepS: 2 });
+    const t = slotTile(permission, {
+      now: 43_500,
+      animated: false,
+      breath: noBreath,
+      clockStepS: 2,
+    });
     expect(t.level).toBe(1);
     expect(t.wait).toBe(42);
   });
 
   it("an unseen done_unseen asks for a static thick frame (handoff v2; never animated)", () => {
     const done = { ...base, state: "done_unseen" as const, episodeSince: 0, episodeSeen: false };
-    // core animatedIds never names a done_unseen, so the deck asks for animated: false
-    const t = slotTile(done, { now: 300, animated: false });
+    // core animatedIds never names a done_unseen, so the deck asks for animated: false, breath: noBreath
+    const t = slotTile(done, { now: 300, animated: false, breath: noBreath });
     expect(t.frame).toBe("thick");
     expect(t.level).toBe(1);
     // seen: back to calm
-    expect(slotTile({ ...base, episodeSince: 0 }, { now: 300, animated: false }).frame).toBe(
-      "normal",
-    );
+    expect(
+      slotTile({ ...base, episodeSince: 0 }, { now: 300, animated: false, breath: noBreath }).frame,
+    ).toBe("normal");
   });
 
   it("shows no wait for states without a clock", () => {
-    expect(slotTile({ ...base, episodeSince: 0 }, { now: 5_000, animated: false }).wait).toBeNull();
+    expect(
+      slotTile({ ...base, episodeSince: 0 }, { now: 5_000, animated: false, breath: noBreath })
+        .wait,
+    ).toBeNull();
   });
 
   it("background state lists the job kinds, short when there are several", () => {
     const bg = (kinds: SessionView["background"]["kinds"]) =>
       slotTile(
         { ...base, state: "background", background: { count: 3, kinds, stale: false } },
-        { now: 0, animated: false },
+        { now: 0, animated: false, breath: noBreath },
       );
     expect(bg({ shell: 2, agent: 1, monitor: 0, other: 0 }).detail).toBe("2 sh · 1 ag");
     expect(bg({ shell: 2, agent: 0, monitor: 0, other: 0 }).detail).toBe("2 shell");
@@ -110,29 +127,38 @@ describe("slotTile", () => {
   it("working shows the tool and the lit dot, error shows the error type", () => {
     const w = slotTile(
       { ...base, state: "working", detail: "Bash" },
-      { now: 0, animated: false, tick: 2 },
+      { now: 0, animated: false, breath: noBreath, tick: 2 },
     );
     expect(w).toMatchObject({ detail: "Bash", tick: 2 });
-    expect(slotTile(base, { now: 0, animated: false, tick: 2 }).tick).toBe(0);
+    expect(slotTile(base, { now: 0, animated: false, breath: noBreath, tick: 2 }).tick).toBe(0);
     expect(
       slotTile(
         { ...base, state: "error", errorType: "billing_error", episodeSince: 0 },
-        { now: 0, animated: false },
+        { now: 0, animated: false, breath: noBreath },
       ).detail,
     ).toBe("billing_error");
   });
 
   it("carries a press flash only when one is given", () => {
-    expect(slotTile(base, { now: 0, animated: false })).not.toHaveProperty("flash");
-    expect(slotTile(base, { now: 0, animated: false, flash: null })).not.toHaveProperty("flash");
-    expect(slotTile(base, { now: 0, animated: false, flash: "no_target" })).toMatchObject({
+    expect(slotTile(base, { now: 0, animated: false, breath: noBreath })).not.toHaveProperty(
+      "flash",
+    );
+    expect(
+      slotTile(base, { now: 0, animated: false, breath: noBreath, flash: null }),
+    ).not.toHaveProperty("flash");
+    expect(
+      slotTile(base, { now: 0, animated: false, breath: noBreath, flash: "no_target" }),
+    ).toMatchObject({
       flash: "no_target",
     });
   });
 
   it("uses a drawable title (folder name for a title in an undrawable script)", () => {
     expect(
-      slotTile({ ...base, title: "日本語のプロジェクト" }, { now: 0, animated: false }).title,
+      slotTile(
+        { ...base, title: "日本語のプロジェクト" },
+        { now: 0, animated: false, breath: noBreath },
+      ).title,
     ).toBe("acme");
   });
 });

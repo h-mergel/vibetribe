@@ -5,7 +5,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./png": "./src/png.ts"
+    "./png": "./src/png.ts",
+    "./raster": "./src/raster.ts",
+    "./sessions": "./src/sessions/index.ts",
+    "./pipelines": "./src/pipelines/index.ts"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

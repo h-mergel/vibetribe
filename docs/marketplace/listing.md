@@ -1,10 +1,10 @@
-# VibeTribe – Marketplace listing
+# VibeTribe Code – Marketplace listing
 
-Texts for the Elgato Maker Console (organisation **h2k.dev**, price: free). The long description may have at most 4000 characters there. Media: `pnpm plugin:pack` writes the thumbnail, the gallery images and the app icon to `dist/marketplace/`.
+Texts for the Elgato Maker Console (organisation **h2k.dev**, price: free). The long description may have at most 4000 characters there. Media: `pnpm plugin:pack` writes the thumbnail, the gallery images and the app icon to `dist/dev.h2k.vibetribe/marketplace/`.
 
 ## Name
 
-VibeTribe
+VibeTribe Code
 
 ## Short description
 
@@ -20,25 +20,25 @@ Running several Claude Code or opencode sessions at once? VibeTribe shows each o
 - One live key for your main screen: a circle of dots shows how many are waiting; a press opens the ready-made VibeTribe profile
 - Your 5-hour limit and weekly limit with a pace marker, and extra usage against your monthly cap
 - Every state in color, shape and word
-- Optional, off by default: your GitLab™ pipelines with their own live key. A press opens the first failed job
 - An API Credits key that opens your credit balance in the Claude platform dashboard
 - Local: the plugin is its own hub on 127.0.0.1. No telemetry, no prompts leave your machine
 
-**Setup:** after installing, drag the VibeTribe key onto your main screen, click it in the Stream Deck app and choose "Set up hooks". Your Claude settings stay untouched until that click, and installing never switches your profile.
+**Part of the VibeTribe family.** GitLab pipelines now have a plugin of their own, VibeTribe CI: https://github.com/h-mergel/vibetribe
 
-**What VibeTribe reads and changes**
+**Setup:** after installing, drag the VibeTribe key onto your main screen, click it in the Stream Deck app and choose "Set up". Your Claude settings stay untouched until that click, and installing never switches your profile.
+
+**What VibeTribe Code reads and changes**
 
 - Reads Claude Code's local session files and hook events (event names, times, tool names, working folder – never your prompts or code). From Claude Desktop it reads the list of pinned sessions and, from its session files, when you last opened a session.
 - Reads your Claude Code login (OAuth token; on a Mac from the login keychain, only while it is unlocked, never with a dialog) to ask Anthropic for your usage limits and your list of remote sessions; it never stores the token. When the login has expired, it may run your own `claude` CLI (`claude -p /cost`, no model call) so Claude Code refreshes its login.
-- On your click only: adds its hooks and a statusline passthrough to `~/.claude/settings.json` (with a backup) and writes its reporter plus a copy of Stream Deck's Node.js (about 90 MB) to `%USERPROFILE%\.vibetribe` (on a Mac `~/.vibetribe`). "Remove hooks" takes the hooks out again; delete that folder to remove the files too.
-- If opencode is installed, the same click adds a small plugin to it (`~/.config/opencode/plugins/vibetribe.js`); "Remove hooks" deletes it. It reports state, tool names, title and working folder – never prompts or code.
+- On your click only: adds its hooks and a statusline passthrough to `~/.claude/settings.json` (with a backup) and writes its reporter plus a copy of Stream Deck's Node.js (about 90 MB) to `%USERPROFILE%\.vibetribe` (on a Mac `~/.vibetribe`). "Remove" takes the hooks out again; delete that folder to remove the files too.
+- If opencode is installed, the same click adds a small plugin to it (`~/.config/opencode/plugins/vibetribe.js`); "Remove" deletes it. It reports state, tool names, title and working folder – never prompts or code.
 - Runs a small HTTP server on 127.0.0.1 only, protected by a token.
-- Only if you switch on GitLab pipelines: asks the one GitLab address you set for your pipelines, over HTTPS with your own personal access token (scope `read_api`). The token is stored encrypted with Windows DPAPI in `%USERPROFILE%\.vibetribe`, on a Mac in your login keychain; it is never logged and never sent anywhere else.
 - Uses undocumented interfaces of Claude Code and Claude Desktop; an update of either can break parts of VibeTribe until it is updated.
 
 **Requirements:** Windows 10 or later or macOS 13 or later, Stream Deck app 7.1 or later, a Stream Deck MK.2 (other models work, but are not designed for), Claude Code; limits and remote sessions need a sign-in through the `claude` CLI (on Windows the copy inside Claude Desktop is enough). Sessions in WSL need Node.js 20 or later inside WSL. On a Mac, VibeTribe finds `claude` in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` or `/usr/local/bin`.
 
-VibeTribe is an independent open-source project (MIT) and is not affiliated with, endorsed or sponsored by Anthropic, the makers of opencode or GitLab Inc. Claude and Claude Code are trademarks of Anthropic. GITLAB is a trademark of GitLab Inc. in the United States and other countries and regions.
+VibeTribe is an independent open-source project (MIT) and is not affiliated with, endorsed or sponsored by Anthropic, or the makers of opencode. Claude and Claude Code are trademarks of Anthropic.
 
 ## Links
 
@@ -53,6 +53,18 @@ Developer Tools
 ## Platform
 
 Windows and macOS.
+
+## Release notes 2.0.0.0
+
+- GitLab pipelines have their own plugin now: VibeTribe CI (https://github.com/h-mergel/vibetribe). VibeTribe is now called VibeTribe Code and is all about your Claude Code and opencode sessions, limits and extra usage.
+- Placed Pipelines and Pipeline keys stop working after this update. Delete them in the Stream Deck app and place the VibeTribe CI keys instead, or use the VibeTribe CI profile.
+- Using GitLab pipelines? Update to VibeTribe Code 2.0 first, then install VibeTribe CI. It reuses your GitLab address and projects and the stored token, so there is nothing to enter twice.
+- Using both? Stream Deck's own Switch Profile action (Navigation) with the target "VibeTribe" brings you back from VibeTribe CI to the VibeTribe profile. The old profile "VibeTribe Pipelines" can be deleted in the Stream Deck app.
+- New: opencode sessions in WSL open in opencode's web client. Enter its address (for example `http://localhost:4096`) under "opencode web address (WSL)" in the key settings.
+- New: the key settings show Claude Code and opencode on a line each, for Windows, the Mac and WSL, so you see what one click sets up. The buttons are now called "Set up", "Update" and "Remove".
+- New: a press on a session key that has no link to open marks the session as seen, so its Done no longer waits for a long press.
+- New: the Back key of the profile shows a return arrow (up, then left).
+- Not installing VibeTribe CI? The files from earlier versions stay where they were: the token (`%USERPROFILE%\.vibetribe\gitlab-token` on Windows, the login-keychain item `dev.h2k.vibetribe.gitlab` on a Mac) and `pipelines.json` and `gitlab-settings.json` in `%APPDATA%\vibetribe` (`~/Library/Application Support/vibetribe` on a Mac). Delete them if you want them gone.
 
 ## Release notes 1.3.3.0
 

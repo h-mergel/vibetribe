@@ -1,0 +1,73 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "dev.h2k.vibetribe-ci",
+  "Name": "VibeTribe CI",
+  "Version": "1.0.0.0",
+  "Author": "h2k.dev",
+  "Description": "Shows your GitLab pipelines on the Stream Deck: which one failed, which one runs, which one passed; one press opens it.",
+  "URL": "https://github.com/h-mergel/vibetribe",
+  "SupportURL": "https://github.com/h-mergel/vibetribe/issues",
+  "Icon": "imgs/plugin/marketplace",
+  "Category": "VibeTribe",
+  "CategoryIcon": "imgs/plugin/category",
+  "PropertyInspectorPath": "ui/vibetribe-ci.html",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 3,
+  "Nodejs": {
+    "Version": "24"
+  },
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "mac",
+      "MinimumVersion": "13"
+    },
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Profiles": [
+    {
+      "Name": "profiles/VibeTribe CI",
+      "DeviceType": 0,
+      "Readonly": false,
+      "DontAutoSwitchWhenInstalled": true,
+      "AutoInstall": false
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "dev.h2k.vibetribe-ci.pipelines",
+      "Name": "Pipelines",
+      "Tooltip": "GitLab pipelines at a glance",
+      "Icon": "imgs/actions/pipelines",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/keys/empty",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "dev.h2k.vibetribe-ci.pipeline",
+      "Name": "Pipeline",
+      "Tooltip": "One GitLab pipeline",
+      "Icon": "imgs/actions/pipeline",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false,
+      "States": [
+        {
+          "Image": "imgs/keys/empty",
+          "ShowTitle": false
+        }
+      ]
+    }
+  ]
+}

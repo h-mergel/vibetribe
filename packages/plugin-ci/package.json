@@ -1,0 +1,20 @@
+{
+  "name": "@vibetribe/plugin-ci",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs && tsx scripts/bundled-profile.ts"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "3.0.8",
+    "@vibetribe/deck": "workspace:*",
+    "@vibetribe/infra": "workspace:*",
+    "@vibetribe/pipelines": "workspace:*",
+    "@vibetribe/render": "workspace:*"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "esbuild": "^0.28.2"
+  }
+}

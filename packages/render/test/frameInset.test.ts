@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Tile } from "../src/model";
-import { VARIANTS } from "../src/model";
-import { render } from "../src/render";
+import type { SessionTile } from "../src/sessions/model";
+import { renderSession as render } from "../src/sessions/render";
 import { SAFE } from "../src/theme";
+import { VARIANTS } from "../src/variant";
 
 /**
  * A deliberate deviation from the handoff: the hardware bezel hides the outer pixels of a key, so
@@ -11,7 +11,7 @@ import { SAFE } from "../src/theme";
  * area where texts and symbols start.
  */
 const slot = { kind: "slot", title: "Refactor hub", badge: "WIN" } as const;
-const TILES: Record<string, { tile: Tile; outerRadius: number }> = {
+const TILES: Record<string, { tile: SessionTile; outerRadius: number }> = {
   thick: { tile: { ...slot, state: "needs_input", frame: "thick" }, outerRadius: 18 },
   "thick (status alert)": {
     tile: { kind: "status", rows: [{ source: "WIN", health: "ok" }], alert: "Port in use" },

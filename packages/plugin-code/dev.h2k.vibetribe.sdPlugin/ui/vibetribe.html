@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>VibeTribe</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 12px 16px;
+        background: #2d2d2d;
+        color: #d8d8d8;
+        font: 13px "Segoe UI", sans-serif;
+      }
+      label {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      p {
+        margin: 6px 0;
+        color: #969696;
+        font-size: 12px;
+      }
+      section + section {
+        margin-top: 14px;
+      }
+      p.tool {
+        margin: 2px 0;
+        color: inherit;
+      }
+      button {
+        margin: 4px 8px 0 0;
+      }
+      button.link {
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: #8ab4f8;
+        font: inherit;
+        cursor: pointer;
+      }
+      input[type="text"] {
+        flex: 1;
+        min-width: 0;
+      }
+      .failed,
+      #message.failed {
+        color: #ff8a80;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <section id="home" hidden>
+      <p id="homeText"></p>
+    </section>
+    <section id="pinned" hidden>
+      <label><input type="checkbox" id="preferPinned" checked /> Prefer pinned sessions</label>
+      <p>Sessions pinned in Claude Desktop keep their slots. Applies to all session slots.</p>
+    </section>
+    <section id="hooks">
+      <strong id="hostName">Windows</strong>
+      <p class="tool">Claude Code: <span id="hostClaude">Checking…</span></p>
+      <p class="tool">opencode: <span id="hostOpencode">Checking…</span></p>
+      <p id="hostHint" hidden></p>
+      <button type="button" id="install" hidden>Set up</button>
+      <button type="button" id="remove" hidden>Remove</button>
+    </section>
+    <section id="wsl" hidden>
+      <strong id="wslName">WSL</strong>
+      <p class="tool">Claude Code: <span id="wslClaude"></span></p>
+      <p class="tool">opencode: <span id="wslOpencode"></span></p>
+      <p id="wslUnknown" hidden>State not known. WSL may be stopped.</p>
+      <p>Sets up the same inside WSL (with a backup); starts the distribution if it is stopped. Needs Node.js 20 or later there. Set up Windows first.</p>
+      <button type="button" id="installWsl">Set up in WSL</button>
+      <button type="button" id="removeWsl">Remove from WSL</button>
+    </section>
+    <section id="ocWebSection" hidden>
+      <strong>opencode web address (WSL)</strong>
+      <p>A press on a WSL session key opens it in opencode's web client. Enter the address you use in the browser and press Enter. Leave it empty and a press only marks the session seen.</p>
+      <label>Address <input type="text" id="ocWeb" placeholder="http://localhost:4096" spellcheck="false" /></label>
+      <p id="ocWebError" class="failed" hidden>Use an http or https address without a path</p>
+    </section>
+    <section>
+      <p id="message"></p>
+      <p><button type="button" id="help" class="link">What does setup change?</button></p>
+    </section>
+    <script>
+      // Stream Deck calls this global once the inspector is open (SDK version 3)
+      window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, actionInfo) => {
+        const KEY = "preferPinned";
+        const SLOT = "dev.h2k.vibetribe.slot";
+        const HOME = "dev.h2k.vibetribe.home";
+        const HELP = "https://github.com/h-mergel/vibetribe#install-from-the-marketplace";
+        const HINTS = {
+          missing:
+            "Setup adds VibeTribe's hooks and a statusline passthrough to ~/.claude/settings.json (with a backup) and copies Stream Deck's Node.js (about 90 MB) to .vibetribe in your user folder to run them. If opencode is installed, it gets a VibeTribe plugin too.",
+          outdated: "Setup may copy Stream Deck's Node.js again (about 90 MB).",
+        };
+        const TOOL = { missing: "Not set up", outdated: "Needs an update", installed: "Set up" };
+        const toolText = (state) => (state === null ? "Not found" : (TOOL[state] ?? TOOL.missing));
+        const $ = (id) => document.getElementById(id);
+        const info = JSON.parse(actionInfo);
+        const action = info.action;
+        const box = $("preferPinned");
+        const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+        let settings = {};
+        const send = (event, payload) =>
+          socket.send(JSON.stringify({ event, action, context: uuid, payload }));
+        const ask = (setup) => send("sendToPlugin", { setup });
+        // Every write asks for the settings first and merges on the fresh reply, so parts this page
+        // does not know stay as they are. One pending patch at a time; a newer value for the same
+        // field wins. Nothing is written before the first reply has arrived.
+        let loaded = false;
+        let pending = null;
+        const applyPending = () => {
+          if (!pending) return;
+          const { preferPinned, opencodeWeb } = pending;
+          pending = null;
+          settings = { ...settings };
+          if (preferPinned !== undefined) settings[KEY] = preferPinned;
+          if (opencodeWeb !== undefined) settings[WEB] = opencodeWeb;
+          socket.send(JSON.stringify({ event: "setGlobalSettings", context: uuid, payload: settings }));
+        };
+        const queueWrite = (patch) => {
+          pending = { ...pending, ...patch };
+          if (loaded) socket.send(JSON.stringify({ event: "getGlobalSettings", context: uuid }));
+        };
+        const WEB = "opencodeWeb";
+        let shownWeb = "";
+        const currentWeb = () => pending?.opencodeWeb ?? settings[WEB] ?? "";
+        // the address as an http(s) origin without a path, or null
+        const parseWebOrigin = (text) => {
+          try {
+            const url = new URL(text);
+            const plain = url.pathname === "/" && !url.search && !url.hash && !url.username && !url.password;
+            return plain && (url.protocol === "http:" || url.protocol === "https:") ? url.origin : null;
+          } catch {
+            return null;
+          }
+        };
+        const commitWeb = () => {
+          const text = $("ocWeb").value.trim();
+          const origin = text === "" ? "" : parseWebOrigin(text);
+          $("ocWebError").hidden = origin !== null;
+          if (origin === null) return;
+          $("ocWeb").value = origin;
+          if (origin === currentWeb()) return;
+          queueWrite({ [WEB]: origin });
+          shownWeb = origin;
+        };
+        $("pinned").hidden = action !== SLOT;
+        $("home").hidden = action !== HOME;
+        $("homeText").textContent = info.payload?.settings?.back
+          ? "Press to return to your previous profile."
+          : "Put this key on your main screen. The circle shows who is waiting and how many; a press opens the full VibeTribe view on this device.";
+        socket.onopen = () => {
+          socket.send(JSON.stringify({ event: registerEvent, uuid }));
+          socket.send(JSON.stringify({ event: "getGlobalSettings", context: uuid }));
+          ask("refresh");
+        };
+        // both messages can come in either order: the status line needs the last of each
+        let lastView = null;
+        let lastPlatform = null;
+        const show = (view) => {
+          lastView = view;
+          $("hostName").textContent = lastPlatform?.platform === "mac" ? "This Mac" : "Windows";
+          $("hostClaude").textContent = view.hostTools ? toolText(view.hostTools.claude) : "Not known";
+          $("hostOpencode").textContent = view.hostTools ? toolText(view.hostTools.opencode) : "Not known";
+          $("hostHint").textContent = HINTS[view.host] ?? "";
+          $("hostHint").hidden = view.host === "installed";
+          $("install").hidden = view.host === "installed";
+          $("install").textContent = view.host === "outdated" ? "Update" : "Set up";
+          $("remove").hidden = view.host === "missing";
+          $("wsl").hidden = view.wsl === null;
+          $("ocWebSection").hidden = view.wsl === null;
+          $("wslName").textContent = `WSL (${view.wsl})`;
+          $("wslClaude").textContent = view.wslTools ? toolText(view.wslTools.claude) : "Not known";
+          $("wslOpencode").textContent = view.wslTools ? toolText(view.wslTools.opencode) : "Not known";
+          $("wslUnknown").hidden = Boolean(view.wslTools);
+          $("installWsl").hidden = view.wslState === "installed";
+          $("installWsl").textContent = view.wslState === "outdated" ? "Update in WSL" : "Set up in WSL";
+          $("removeWsl").hidden = view.wslState === "missing";
+          for (const id of ["install", "remove", "removeWsl"]) $(id).disabled = view.busy;
+          $("installWsl").disabled = view.busy || view.host !== "installed";
+          $("message").textContent = view.busy ? "Working…" : (view.message?.text ?? "");
+          $("message").className = view.message && !view.message.ok ? "failed" : "";
+        };
+        // sections the plugin's platform does not offer stay hidden
+        const showPlatform = (platform) => {
+          lastPlatform = platform;
+          $("hooks").hidden = platform.hooks === false;
+          if (lastView) show(lastView);
+        };
+        socket.onmessage = (message) => {
+          const data = JSON.parse(message.data);
+          if (data.event === "sendToPropertyInspector") {
+            if (data.payload?.platform) showPlatform(data.payload.platform);
+            else show(data.payload);
+          }
+          if (data.event !== "didReceiveGlobalSettings") return;
+          settings = data.payload?.settings ?? {};
+          loaded = true;
+          applyPending();
+          box.checked = settings[KEY] !== false;
+          const web = typeof settings[WEB] === "string" ? settings[WEB] : "";
+          if ($("ocWeb").value === shownWeb) $("ocWeb").value = web;
+          shownWeb = web;
+        };
+        $("ocWeb").onblur = commitWeb;
+        $("ocWeb").onkeydown = (e) => {
+          if (e.key === "Enter") commitWeb();
+        };
+        box.onchange = () => {
+          queueWrite({ preferPinned: box.checked });
+        };
+        $("install").onclick = () => ask("install");
+        $("remove").onclick = () => ask("remove");
+        $("installWsl").onclick = () => ask("install-wsl");
+        $("removeWsl").onclick = () => ask("remove-wsl");
+        $("help").onclick = () => send("openUrl", { url: HELP });
+      };
+    </script>
+  </body>
+</html>

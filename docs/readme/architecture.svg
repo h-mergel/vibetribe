@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560" font-family="system-ui, -apple-system, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial, sans-serif" font-size="13" text-anchor="middle">
+  <title>From a session or a pipeline to a key on the Stream Deck</title>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#57606a"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="560" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
+
+  <rect x="384" y="24" width="464" height="332" rx="12" fill="#ffffff" stroke="#0969da"/>
+  <text x="616" y="54" font-size="17" font-weight="bold" fill="#0969da">VibeTribe Code (one plugin process)</text>
+  <rect x="384" y="396" width="464" height="140" rx="12" fill="#ffffff" stroke="#1a7f37"/>
+  <text x="616" y="422" font-size="17" font-weight="bold" fill="#1a7f37">VibeTribe CI (its own plugin process)</text>
+
+  <g fill="none" stroke="#57606a" stroke-width="1.6" marker-end="url(#head)">
+    <path d="M184 58 L238 76"/>
+    <path d="M184 128 L238 108"/>
+    <path d="M340 92 L398 150"/>
+    <path d="M184 206 L398 206"/>
+    <path d="M184 302 L398 258" stroke-dasharray="6 4"/>
+    <path d="M500 206 L518 206"/>
+    <path d="M610 206 L628 206"/>
+    <path d="M720 206 L738 206"/>
+    <path d="M832 206 L874 256"/>
+    <path d="M184 475 L398 475" stroke-dasharray="6 4"/>
+    <path d="M610 475 L628 475"/>
+    <path d="M720 475 L738 475"/>
+    <path d="M832 475 L874 330"/>
+  </g>
+
+  <g fill="#ffffff" stroke="#57606a" stroke-width="1.4">
+    <rect x="16" y="32" width="168" height="52" rx="6"/>
+    <rect x="16" y="102" width="168" height="52" rx="6"/>
+    <rect x="16" y="172" width="168" height="68" rx="6"/>
+    <rect x="16" y="268" width="168" height="68" rx="6"/>
+    <rect x="16" y="441" width="168" height="68" rx="6"/>
+    <rect x="876" y="248" width="108" height="84" rx="6"/>
+  </g>
+  <g stroke-width="1.4">
+    <rect x="240" y="64" width="100" height="56" rx="6" fill="#ddf4ff" stroke="#0969da"/>
+    <rect x="400" y="120" width="100" height="172" rx="6" fill="#ddf4ff" stroke="#0969da"/>
+    <rect x="520" y="160" width="90" height="92" rx="6" fill="#ddf4ff" stroke="#0969da"/>
+    <rect x="630" y="160" width="90" height="92" rx="6" fill="#eaeef2" stroke="#57606a"/>
+    <rect x="740" y="160" width="92" height="92" rx="6" fill="#eaeef2" stroke="#57606a"/>
+    <rect x="400" y="441" width="210" height="68" rx="6" fill="#dafbe1" stroke="#1a7f37"/>
+    <rect x="630" y="441" width="90" height="68" rx="6" fill="#eaeef2" stroke="#57606a"/>
+    <rect x="740" y="441" width="92" height="68" rx="6" fill="#eaeef2" stroke="#57606a"/>
+  </g>
+
+  <g fill="#1f2328" font-size="15" font-weight="bold">
+    <text x="100" y="54">Claude Code</text>
+    <text x="100" y="124">opencode</text>
+    <text x="100" y="195">Files on this PC</text>
+    <text x="100" y="291">Anthropic account</text>
+    <text x="100" y="471">GitLab</text>
+    <text x="290" y="88">reporter</text>
+    <text x="450" y="152">hub</text>
+    <text x="565" y="184">core</text>
+    <text x="675" y="184">render</text>
+    <text x="786" y="184">deck</text>
+    <text x="505" y="471">pipelines</text>
+    <text x="675" y="471">render</text>
+    <text x="786" y="471">deck</text>
+    <text x="930" y="280" font-size="14">Stream Deck</text>
+  </g>
+  <g fill="#57606a">
+    <text x="100" y="73">hooks, statusline</text>
+    <text x="100" y="143">VibeTribe's plugin</text>
+    <text x="100" y="213">session files,</text>
+    <text x="100" y="230">Claude Desktop's pins</text>
+    <text x="100" y="309">limits,</text>
+    <text x="100" y="326">remote sessions</text>
+    <text x="100" y="491">your projects</text>
+    <text x="290" y="107">short events</text>
+    <text x="450" y="188">collects</text>
+    <text x="450" y="206">everything</text>
+    <text x="450" y="224">into one</text>
+    <text x="450" y="242">state</text>
+    <text x="565" y="206">states,</text>
+    <text x="565" y="223">ranking,</text>
+    <text x="565" y="240">slots</text>
+    <text x="675" y="206">draws</text>
+    <text x="675" y="223">SVG tiles</text>
+    <text x="786" y="206">sends them,</text>
+    <text x="786" y="223">takes</text>
+    <text x="786" y="240">presses</text>
+    <text x="505" y="491">polls, decides what is red</text>
+    <text x="675" y="491">SVG tiles</text>
+    <text x="786" y="491">sends them</text>
+    <text x="930" y="302">a press opens</text>
+    <text x="930" y="318">what it shows</text>
+    <text x="291" y="466">HTTPS, read-only</text>
+    <text x="450" y="276" font-size="12">127.0.0.1</text>
+    <text x="616" y="381">Grey packages are shared by both plugins. Dashed: over the network.</text>
+  </g>
+</svg>

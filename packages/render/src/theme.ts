@@ -1,6 +1,3 @@
-import type { SessionState } from "@vibetribe/core";
-import type { PipelineTileState, SourceHealth } from "./model";
-
 /** Design tokens of the Claude Design handoff (design-system/tokens.json, mirrored by the reference renderer). */
 export const C = {
   ground: "#0E1116",
@@ -77,60 +74,8 @@ export type GlyphName =
   | "hdash"
   | "arrowUp";
 
-export interface StateStyle {
-  word: string;
-  color: ColorToken;
-  glyph: GlyphName;
-}
-
-/** State word, accent and glyph per session state (handoff README › Sprache, Symbole). */
-export const STATES: Record<SessionState, StateStyle> = {
-  needs_permission: { word: "Approve", color: "permission", glyph: "diamond" },
-  needs_input: { word: "Input", color: "input", glyph: "bubble" },
-  error: { word: "Error", color: "error", glyph: "octagon" },
-  done_unseen: { word: "Done", color: "done", glyph: "check" },
-  throttled: { word: "Limited", color: "throttled", glyph: "hourglass" },
-  working: { word: "Working", color: "working", glyph: "dots" },
-  background: { word: "jobs", color: "working", glyph: "pie" },
-  idle: { word: "Idle", color: "idle", glyph: "dash" },
-  no_signal: { word: "Offline", color: "offline", glyph: "unplugged" },
-};
-
-/** The state word of a slot: an idle session Claude compacted in the background says "Compact" (the full word does not fit). */
-export const stateWord = (m: { state: SessionState; compacted?: boolean }, word: string): string =>
-  m.state === "idle" && m.compacted ? "Compact" : word;
-
-/** Short forms of details; anything else (tool names) is shown as it is. */
-export const DETAIL: Readonly<Record<string, string>> = {
-  server_error: "Server",
-  billing_error: "Billing",
-  rate_limit: "Rate limit",
-  overloaded: "Overloaded",
-  Subagent: "Subagent",
-  Kompaktiert: "Compacting",
-};
-
-/** Pipeline states take the accents of the session states (spec §4.1): no new colours. */
-export const PIPELINE_COLOR: Record<PipelineTileState, ColorToken> = {
-  failed: "error",
-  manual: "permission",
-  running: "working",
-  // calm (no frame, no breathing), but green: the idle grey was too close to canceled
-  success: "done",
-  canceled: "offline",
-};
-
-/** State word and glyph of a pipeline key. */
-export const PIPELINE_STATES: Record<PipelineTileState, { word: string; glyph: GlyphName }> = {
-  failed: { word: "Failed", glyph: "octagon" },
-  manual: { word: "Manual", glyph: "diamond" },
-  running: { word: "Running", glyph: "dots" },
-  success: { word: "Passed", glyph: "check" },
-  canceled: { word: "Canceled", glyph: "dash" },
-};
-
-/** Notes that replace a whole GitLab tile: the source is off or has no usable token. */
-export const PIPELINE_BLOCKING_NOTES: ReadonlySet<string> = new Set(["GitLab off", "Set token"]);
+/** Health of a data source as a key shows it; `off`: not configured (not an error). */
+export type FrameHealth = "ok" | "stale" | "missing" | "off";
 
 export interface HealthStyle {
   word: string;
@@ -139,7 +84,7 @@ export interface HealthStyle {
   label: ColorToken;
 }
 
-export const HEALTH: Record<SourceHealth, HealthStyle> = {
+export const HEALTH: Record<FrameHealth, HealthStyle> = {
   ok: { word: "ok", glyph: "hcheck", color: "done", label: "muted" },
   stale: { word: "stale", glyph: "hclock", color: "permission", label: "ink" },
   missing: { word: "down", glyph: "hcross", color: "error", label: "ink" },

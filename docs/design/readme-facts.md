@@ -81,10 +81,10 @@ Page 2  | Slot 5 | Slot 6 | Slot 7 | Slot 8
 
 1. In der Stream-Deck-App im Marketplace „VibeTribe“ installieren (kostenlos).
 2. Die Aktion „VibeTribe“ aufs Hauptprofil ziehen; ein Druck öffnet das mitgelieferte Profil. Alternativ die Aktionen einzeln auf Tasten ziehen.
-3. Eine VibeTribe-Taste in der App anklicken, unter „Claude Code hooks“ **Set up hooks** wählen. Bis dahin zeigt die Status-Taste `Setup`. Vorher ändert das Plugin nichts an `~/.claude/settings.json`.
+3. Eine VibeTribe-Taste in der App anklicken, unter „Windows“ (auf dem Mac „This Mac“) **Set up** wählen. Bis dahin zeigt die Status-Taste `Setup`. Vorher ändert das Plugin nichts an `~/.claude/settings.json`.
 4. Sessions in WSL: **Set up in WSL** an derselben Stelle (braucht Node.js 20 oder neuer im Login-`PATH` von WSL).
 
-Die Einrichtung schreibt Hooks und Statusline-Weiche in `~/.claude/settings.json` (Backup, atomar, idempotent) sowie `reporter.mjs` und eine Kopie von Stream Decks Node.js (`node-<version>.exe`, etwa 90 MB) nach `%USERPROFILE%\.vibetribe`. „Remove hooks“ lässt beide liegen. Nach einem Plugin-Update mit neuem Reporter zeigt die Status-Taste wieder `Setup`: **Update hooks**.
+Die Einrichtung schreibt Hooks und Statusline-Weiche in `~/.claude/settings.json` (Backup, atomar, idempotent) sowie `reporter.mjs` und eine Kopie von Stream Decks Node.js (`node-<version>.exe`, etwa 90 MB) nach `%USERPROFILE%\.vibetribe`. „Remove“ lässt beide liegen. Nach einem Plugin-Update mit neuem Reporter zeigt die Status-Taste wieder `Setup`: **Update**.
 
 ## 5b. Installation aus dem Quellcode
 
@@ -145,7 +145,7 @@ Wirken nur nach vollständigem Neustart der Stream-Deck-App (unter Windows z. B.
 - Sprung geht über Windows und Claude Desktop und braucht etwa 2 s (Angabe des Auftraggebers; im Repo nicht belegt). `opened` heißt nur „Windows hat den Link angenommen“; die Vordergrund-Sperre kann Desktop nur in der Taskleiste blinken lassen; ein Sprung, der nicht startet, steht als `(failed)` im Log.
 - Nur Windows (mit optionalem WSL). Mac-Agent und Tailscale sind nicht implementiert; Remote-Sessions kommen über die Konto-Liste.
 - Zwei undokumentierte Schnittstellen (`/api/oauth/usage`, `/v1/code/sessions`): Ausfälle zeigen `As of HH:MM`, `Sign in` bzw. `Offline`, nie als Fehler; können jederzeit brechen.
-- Paket für den Marketplace über `pnpm plugin:pack` (`dist/dev.h2k.vibetribe.streamDeckPlugin`, dazu die Bilder in `dist/marketplace/`); aus dem Quellcode weiter per Kopie (`pnpm plugin:deploy`). Der Marketplace-Eintrag erscheint erst nach der Prüfung durch Elgato.
+- Paket für den Marketplace über `pnpm plugin:pack` (`dist/dev.h2k.vibetribe/dev.h2k.vibetribe.streamDeckPlugin`, dazu die Bilder in `dist/dev.h2k.vibetribe/marketplace/`); aus dem Quellcode weiter per Kopie (`pnpm plugin:deploy`). Der Marketplace-Eintrag erscheint erst nach der Prüfung durch Elgato.
 - Hooks lassen Ablehnen/Stoppen in Claude Desktop nicht erkennen; das Ende dieser Zustände kommt über Session-Datei (Polling alle 1–2 s bei wartenden/laufenden Sessions, sonst 5 s).
 - `Done` geht bei einem Plugin-Neustart verloren; Hintergrund-Jobs bleiben erhalten.
 - Remote: kein Tool-Name, keine Freigabe-/Frage-Unterscheidung, bis 20 s Verzögerung.
@@ -160,8 +160,8 @@ Wirken nur nach vollständigem Neustart der Stream-Deck-App (unter Windows z. B.
 - Headless: `pnpm plugin:headless` (Zentrale + Deck ohne Stream Deck, Port 43799; Tasten über stdin `press mk2:1:0` / `long mk2:1:0`; Spiegel unter `/debug/keys`). `pnpm hub:simulate <szenario.jsonl>` spielt Szenarien aus `packages/hub/fixtures/scenarios/` ein. `pnpm deck:render <szenario> --after <ms> [--variant …]` rendert einen Zustand (HTML nach `out/deck/`).
 - Debug-Seiten: `http://127.0.0.1:<port>/debug`, `/debug/state.json`, `/debug/keys`, `/debug/keys.json`.
 - Drift: `pnpm drift` prüft nur lesend, ob die undokumentierten Schnittstellen (Desktop-Dateien, Session-Dateien, Session-Liste, Usage, Ports, Port-Datei) noch passen, eine Zeile je Annahme, Exit 1 bei Drift. `pnpm e2e:live` macht auf Wunsch einen echten Haiku-Durchgang gegen die laufende Zentrale (kostet Tokens).
-- Architektur: Ports & Adapters mit reiner Domäne (`packages/core`: kein I/O, Zeit als Parameter); Abhängigkeiten zeigen nur nach innen `plugin → render → core` (dazu `plugin → reporter`, nur `@vibetribe/reporter/setup`), Reporter sonst eigenständig, Event-Hülle und Port-Datei (`packages/protocol`) sind die einzigen gemeinsamen Verträge; Adapter in `hub`/`plugin`, eine Composition Root.
-- Pakete: `core`, `render`, `protocol`, `reporter`, `hub`, `plugin`. Entscheidungen: `docs/adr/0001`–`0011`; Spec `docs/superpowers/specs/2026-10-10-vibetribe-design.md`; TDD, Conventional Commits.
+- Architektur: Ports & Adapters mit reiner Domäne (`packages/core`: kein I/O, Zeit als Parameter); zwei Plugins (VibeTribe Code, VibeTribe CI), die einander nie importieren; Abhängigkeiten zeigen nur nach innen: `plugin-code → hub, render, deck, infra, protocol, core` (dazu `reporter`, nur `@vibetribe/reporter/setup`), `plugin-ci → pipelines, render, deck, infra`, `hub → core, protocol, infra`, `deck → infra`, `pipelines → infra`, `render → core` nur aus `./sessions`; `test/boundaries.test.ts` prüft das. Reporter sonst eigenständig, Event-Hülle und Port-Datei (`packages/protocol`) sind die einzigen gemeinsamen Verträge zwischen Reporter und Hub; je Plugin eine Composition Root.
+- Pakete: `core`, `protocol`, `reporter`, `hub`, `infra`, `deck`, `pipelines`, `render` (Einstiege `.`, `./png`, `./sessions`, `./pipelines`), `plugin-code`, `plugin-ci`. Entscheidungen: `docs/adr/0001`–`0020`; Spec `docs/superpowers/specs/2026-10-10-vibetribe-design.md`; TDD, Conventional Commits.
 
 ## 10. Bildmaterial
 
