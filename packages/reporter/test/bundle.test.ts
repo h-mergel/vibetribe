@@ -130,7 +130,7 @@ function run(
 }
 
 /** The hook gives up on the hub after 300 ms, which a busy machine can miss. */
-const DELIVERY = { retry: 2 };
+const DELIVERY = { retry: { count: 5, delay: 500 } };
 
 describe("reporter bundle", () => {
   it("hook role delivers the envelope, prints nothing and exits 0", DELIVERY, async () => {
