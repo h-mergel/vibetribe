@@ -8,6 +8,7 @@ import {
   type GitlabClient,
   type GitlabResult,
   type PipelineInfo,
+  PipelinesBoard,
 } from "@vibetribe/pipelines";
 import { renderPipeline } from "@vibetribe/render/pipelines";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,6 +81,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -97,6 +99,7 @@ function harness(
     openFails?: boolean;
   } = {},
 ) {
+  const passed = vi.spyOn(PipelinesBoard.prototype, "markOk");
   const dataDir = mkdtempSync(join(tmpdir(), "vt-ci-compose-"));
   dirs.push(dataDir);
   if (o.copy !== undefined)
@@ -179,10 +182,10 @@ function harness(
     count: () => [...images.values()].reduce((n, l) => n + l.length, 0),
     last: (id: string) => images.get(id)?.at(-1) ?? "",
     gone: () => parentGone,
-    /** settings read, token loaded and one good pass saved */
-    started: async (h = { memory }) => {
+    /** settings read, token loaded, one good pass saved and on the board (the file is there earlier) */
+    started: async () => {
       app.followSettings();
-      await until(() => existsSync(h.memory), "first pass saved");
+      await until(() => passed.mock.calls.length > 0, "first pass");
       for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
     },
   };
