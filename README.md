@@ -138,7 +138,7 @@ How the login is renewed: [Sign in in the guide](docs/guide.md#sign-in).
 ### From a session to a key
 
 <p align="center">
-  <img src="docs/readme/architecture.svg" alt="Data flow: Claude Code and opencode report through the reporter to the hub in VibeTribe Code, which also reads local files and the Anthropic account; core decides, render draws, deck sends the tiles to the Stream Deck. In VibeTribe CI, pipelines polls GitLab, then render and deck follow" width="100%">
+  <img src="docs/readme/architecture.svg" alt="Data flow: Claude Code and opencode report through the reporter to the hub in VibeTribe Code, which also reads Claude's files and the Anthropic account; core decides, render draws, deck sends the tiles to the Stream Deck. In VibeTribe CI, pipelines polls GitLab, then render and deck follow" width="100%">
 </p>
 
 1. **Report:** Claude Code runs a small program, the **reporter**, at certain moments (hooks: a tool starts, a permission is needed, a turn ends) and for its statusline. opencode loads a plugin that does the same job. Both send short events to the hub, never prompts.

@@ -55,7 +55,7 @@ Stand: main `deb4529`. Quelle der Wahrheit ist der Code; Abweichungen der Doku s
 
 ## 3. Tastenbelegung
 
-- Das Plugin legt keine feste Belegung fest: Slots sind alle platzierten Slot-Tasten (Reihenfolge = Position). Der Nutzer zieht die Aktionen selbst oder per `pnpm profile:layout`.
+- Das Plugin legt keine feste Belegung fest: Slots sind alle platzierten Slot-Tasten (Reihenfolge = Position). Der Nutzer zieht die Aktionen selbst.
 - Beispiel MK.2 Seite 1 (Design-Handoff, 8 Slots):
 
 ```
@@ -98,8 +98,7 @@ Alle Befehle in WSL im Repo (Repo liegt in WSL; kein pnpm/node unter Windows im 
    - `setup` ändert `~/.claude/settings.json`: 15 Hook-Ereignisse (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, PermissionRequest, Notification, Elicitation, ElicitationResult, Stop, StopFailure, SubagentStart, SubagentStop, PreCompact, SessionEnd) plus Statusline-Weiche, die eine vorhandene Statusline weiterreicht. Backup, atomar, idempotent, fremde Einträge bleiben, ungültiges JSON wird nie überschrieben.
 3. Plugin bauen und ausrollen: `pnpm plugin:deploy` (baut, kopiert `manifest.json`, `bin/`, `imgs/`, `profiles/`, `ui/` nach `%APPDATA%\Elgato\StreamDeck\Plugins\dev.h2k.vibetribe.sdPlugin`; gestaffelt mit Austausch und Rückfall, `logs/` bleibt unberührt).
 4. **Stream-Deck-App vollständig beenden und neu starten.** Die URL `streamdeck://plugins/restart/dev.h2k.vibetribe` wirkt ohne Entwicklermodus nicht; erste Installation braucht ebenfalls den Neustart.
-5. Tasten platzieren: in der Stream-Deck-App die VibeTribe-Aktionen (Kategorie „VibeTribe“) auf Tasten ziehen, **oder** `pnpm profile:layout`:
-   - `pnpm profile:layout show <ProfilesV3>` zeigt Seiten und Tasten; `apply <ProfilesV3> <layout.json> [--write]` ordnet Seite 1 des MK.2-Profils um und schiebt fremde Tasten samt Bildern auf Seite 2.
+5. Tasten platzieren: in der Stream-Deck-App die VibeTribe-Aktionen (Kategorie „VibeTribe“) auf Tasten ziehen.
    - Sicherheit: ohne `--write` nur Vorschau; fremde Tasten bleiben Byte für Byte; Abbruch statt Datenverlust; `--write` verweigert, solange `StreamDeck.exe` läuft; sichert beide Manifeste als `manifest.json.vibetribe-<zeit>.bak`; schreibt atomar (Seite 2 vor Seite 1), liest zurück und stellt bei Fehler wieder her. `--i-checked-streamdeck-is-closed` überstimmt nur „kann nicht prüfen“. Vorher `%APPDATA%\Elgato\StreamDeck\ProfilesV3` sichern. Profilordner heißt `ProfilesV3`.
 
 **Deinstallieren / Rückgängig**

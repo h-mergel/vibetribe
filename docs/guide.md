@@ -50,7 +50,7 @@ Slots are stable: a session keeps its slot for as long as it lives. Sessions tha
 
 Your Claude settings stay untouched until you click **Set up**. Setup adds 15 hook events and a statusline passthrough to `~/.claude/settings.json` – with a backup next to it (`settings.json.vibetribe-<time>.bak`), atomically and idempotently; other entries and your own statusline keep working. It also writes the reporter (`reporter.mjs`) and a copy of Stream Deck's Node.js that runs it (`node-<version>.exe`, about 90 MB) to `%USERPROFILE%\.vibetribe` – on a Mac `node-<version>` in `~/.vibetribe` – because Stream Deck's own Node.js moves with every app update. On a Mac, setup refuses a home folder whose path contains `"`, `$`, `` ` `` or `\` and changes nothing. Claude Code sessions report to VibeTribe as soon as they pick up the new settings; restart a session that stays missing.
 
-After a plugin update the status key may show `Setup` again: click **Update**, then **Update in WSL** if you set up WSL too. Everyone sees this once after updating to version 1.3 or 1.3.3.
+After a plugin update the status key may show `Setup` again: click **Update**, then **Update in WSL** if you set up WSL too. Everyone sees this once after updating to version 1.3, 1.3.3 or 2.0.
 
 opencode shows `Not found` if it never ran here.
 

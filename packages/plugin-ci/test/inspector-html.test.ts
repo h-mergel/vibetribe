@@ -18,6 +18,7 @@ class FakeEl {
   onblur: (() => void) | null = null;
   oninput: (() => void) | null = null;
   onkeydown: ((e: { key: string }) => void) | null = null;
+  onmousedown: ((e: { preventDefault: () => void }) => void) | null = null;
   constructor(
     readonly id: string,
     readonly tag: string,
@@ -40,7 +41,9 @@ class FakeEl {
   }
 }
 
-type PluginMsg = { gitlab?: { type: string; token?: string; path?: string; id?: number } };
+type PluginMsg = {
+  gitlab?: { type: string; token?: string; origin?: string; path?: string; id?: number };
+};
 type Settings = { gitlab?: Record<string, unknown>; other?: number };
 
 function page() {
@@ -96,6 +99,10 @@ const view = (over: object = {}) => ({
   error: null,
   ...over,
 });
+
+const TOKEN = "glpat-fake-test-value";
+const tokensSent = (p: ReturnType<typeof page>) =>
+  p.toPlugin().filter((m) => m.gitlab?.type === "token");
 
 const saved = { enabled: true, origin: "https://gitlab.com", projects: [7] };
 
@@ -190,12 +197,12 @@ describe("CI property inspector", () => {
     p.receive("sendToPropertyInspector", { gitlab: view({ token: "none", user: null }) });
     const field = p.el("glToken");
     expect(field.type).toBe("password");
-    field.value = "glpat-fake-test-value";
+    field.value = TOKEN;
     p.el("glSave").onclick?.();
     p.el("glSave").onclick?.();
     field.onkeydown?.({ key: "Enter" });
     expect(p.toPlugin().filter((m) => m.gitlab?.type === "token")).toEqual([
-      { gitlab: { type: "token", token: "glpat-fake-test-value" } },
+      { gitlab: { type: "token", token: TOKEN, origin: "https://gitlab.com" } },
     ]);
     p.receive("sendToPropertyInspector", { gitlab: view() });
     const shown = p
@@ -203,6 +210,168 @@ describe("CI property inspector", () => {
       .all()
       .map((e) => `${e.textContent}${e.value}`);
     expect(shown.join("|")).not.toContain("glpat");
+  });
+
+  it("sends no token while the address is invalid and keeps token and error visible", () => {
+    const p = page();
+    p.reply({ gitlab: saved });
+    p.receive("sendToPropertyInspector", { gitlab: view({ token: "none" }) });
+    p.el("glToken").value = TOKEN;
+    for (const text of ["gitlab.firma.example", "http://gitlab.firma.example", ""]) {
+      p.el("glOrigin").value = text;
+      p.el("glSave").onclick?.();
+      p.receive("sendToPropertyInspector", { gitlab: view({ token: "none" }) });
+      expect(p.el("glOriginError").hidden).toBe(false);
+      expect(p.el("glOrigin").value).toBe(text);
+      expect(p.el("glToken").value).toBe(TOKEN);
+    }
+    expect(tokensSent(p)).toEqual([]);
+    expect(p.globalWrites()).toEqual([]);
+  });
+
+  it("one save with a new address sends the token once the plugin reports that address", () => {
+    const next = "https://gitlab.example.com";
+    const p = page();
+    p.reply({ gitlab: saved });
+    p.receive("sendToPropertyInspector", { gitlab: view({ token: "none" }) });
+    p.el("glToken").value = TOKEN;
+    p.el("glOrigin").value = next;
+    p.el("glSave").onclick?.();
+    p.reply({ gitlab: saved });
+    expect(p.globalWrites()).toEqual([{ gitlab: { ...saved, origin: next } }]);
+    // a late view of the old address neither takes the token nor resets the field
+    p.receive("sendToPropertyInspector", { gitlab: view({ token: "none" }) });
+    expect(tokensSent(p)).toEqual([]);
+    expect(p.el("glOrigin").value).toBe(next);
+    expect(p.el("glToken").value).toBe(TOKEN);
+
+    p.receive("sendToPropertyInspector", { gitlab: view({ token: "none", origin: next }) });
+    p.receive("sendToPropertyInspector", { gitlab: view({ origin: next }) });
+    expect(tokensSent(p)).toEqual([{ gitlab: { type: "token", token: TOKEN, origin: next } }]);
+    expect(p.el("glToken").value).toBe("");
+  });
+
+  describe("a token for an address that was left and typed again", () => {
+    const A = "https://gitlab.com";
+    const B = "https://gitlab.example.com";
+    const type = (p: ReturnType<typeof page>, id: string, text: string) => {
+      p.el(id).value = text;
+      p.el(id).oninput?.();
+    };
+    const reports = (p: ReturnType<typeof page>, origin: string) =>
+      p.receive("sendToPropertyInspector", { gitlab: view({ token: "none", origin }) });
+    const start = () => {
+      const p = page();
+      p.reply({ gitlab: saved });
+      reports(p, A);
+      type(p, "glToken", TOKEN);
+      type(p, "glOrigin", B);
+      p.el("glOrigin").onblur?.();
+      return p;
+    };
+    const waits = (p: ReturnType<typeof page>) => {
+      expect(tokensSent(p)).toEqual([]);
+      expect(p.el("glToken").value).toBe(TOKEN);
+      expect(p.el("glOrigin").value).toBe(A);
+      expect(p.el("glMessage").textContent).toBe("Token not saved yet");
+    };
+
+    it("waits until the plugin has been through both changes", () => {
+      const p = start();
+      p.reply({ gitlab: saved });
+      type(p, "glOrigin", A);
+      p.el("glSave").onclick?.();
+      p.reply({ gitlab: { ...saved, origin: B } });
+      expect(p.globalWrites().map((w) => w.gitlab?.origin)).toEqual([B, A]);
+      waits(p);
+      reports(p, A); // sent before the plugin saw either change
+      waits(p);
+      reports(p, B);
+      waits(p);
+      reports(p, A);
+      expect(tokensSent(p)).toEqual([{ gitlab: { type: "token", token: TOKEN, origin: A } }]);
+      expect(p.el("glMessage").textContent).toBe("");
+    });
+
+    it("waits as well when the first change is reported before the second is written", () => {
+      const p = start();
+      p.reply({ gitlab: saved });
+      type(p, "glOrigin", A);
+      p.el("glSave").onclick?.();
+      reports(p, B);
+      waits(p);
+      p.reply({ gitlab: { ...saved, origin: B } });
+      waits(p);
+      reports(p, A);
+      expect(tokensSent(p)).toHaveLength(1);
+    });
+
+    it("writes the second change although a late reply still carries the first address", () => {
+      const p = start();
+      p.reply({ gitlab: saved });
+      p.reply({ gitlab: saved });
+      type(p, "glOrigin", A);
+      p.el("glSave").onclick?.();
+      p.reply({ gitlab: { ...saved, origin: B } });
+      expect(p.globalWrites().map((w) => w.gitlab?.origin)).toEqual([B, A]);
+      reports(p, B);
+      reports(p, A);
+      expect(tokensSent(p)).toHaveLength(1);
+    });
+
+    it("needs no report when the first change was never written", () => {
+      const p = start();
+      type(p, "glOrigin", A);
+      p.el("glSave").onclick?.();
+      expect(tokensSent(p)).toEqual([]);
+      p.reply({ gitlab: saved });
+      expect(p.globalWrites().map((w) => w.gitlab?.origin)).toEqual([A]);
+      expect(tokensSent(p)).toEqual([{ gitlab: { type: "token", token: TOKEN, origin: A } }]);
+    });
+  });
+
+  it("Remove token drops a save that still waits and clears the field", () => {
+    const next = "https://gitlab.example.com";
+    const p = page();
+    p.reply({ gitlab: saved });
+    p.receive("sendToPropertyInspector", { gitlab: view() });
+    p.el("glToken").value = TOKEN;
+    p.el("glOrigin").value = next;
+    p.el("glSave").onclick?.();
+    p.el("glRemoveToken").onclick?.();
+    expect(p.el("glToken").value).toBe("");
+    p.reply({ gitlab: saved });
+    p.receive("sendToPropertyInspector", { gitlab: view({ token: "none", origin: next }) });
+    expect(tokensSent(p)).toEqual([]);
+    expect(p.toPlugin().at(-1)).toEqual({ gitlab: { type: "remove-token" } });
+  });
+
+  it("editing the token or the address drops a save that still waits", () => {
+    const next = "https://gitlab.example.com";
+    for (const id of ["glToken", "glOrigin"]) {
+      const p = page();
+      p.reply({ gitlab: saved });
+      p.receive("sendToPropertyInspector", { gitlab: view({ token: "none" }) });
+      p.el("glToken").value = TOKEN;
+      p.el("glOrigin").value = next;
+      p.el("glSave").onclick?.();
+      p.el(id).oninput?.();
+      p.receive("sendToPropertyInspector", { gitlab: view({ token: "none", origin: next }) });
+      expect(tokensSent(p)).toEqual([]);
+      expect(p.el("glToken").value).toBe(TOKEN);
+    }
+  });
+
+  it("pressing Save does not blur the address, so the button stays under the pointer", () => {
+    let prevented = false;
+    page()
+      .el("glSave")
+      .onmousedown?.({
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+    expect(prevented).toBe(true);
   });
 
   it("removes the token and adds and removes projects with messages, not settings", () => {

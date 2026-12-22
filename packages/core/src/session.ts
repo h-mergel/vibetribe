@@ -1,103 +1,18 @@
 import { isAlarm } from "./ranking";
-import type {
-  Agent,
-  BackgroundKind,
-  BackgroundTask,
-  CoreEvent,
-  HostKind,
-  SessionFileInfo,
-  SessionKey,
-  SessionState,
-  WaitReason,
-} from "./types";
+import { jobsOf, type SessionRecord } from "./record";
+import type { BackgroundKind, CoreEvent, SessionFileInfo, SessionState, WaitReason } from "./types";
 
-export type Phase = "idle" | "working" | "done" | "error" | "throttled";
-
-export interface Episode {
-  since: number;
-  seen: boolean;
-}
-
-export interface SessionRecord {
-  key: SessionKey;
-  hostKind: HostKind;
-  agent: Agent;
-  /** opencode: the process that reported it last */
-  instance: string | null;
-  /** a title that came with events; a session file's name wins */
-  title: string | null;
-  cwd: string;
-  file: SessionFileInfo | null;
-  fileLinkedAt: number | null;
-  phase: Phase;
-  /**
-   * open wait reasons keyed by `<tool_use_id>`, `name:<agent|main>:<tool|?>` (no tool_use_id),
-   * `elicitation` or `file` (the session-file wait)
-   */
-  waits: Map<string, WaitReason>;
-  background: Map<string, BackgroundKind>;
-  backgroundChangedAt: number;
-  detail: string | null;
-  errorType: string | null;
-  episode: Episode | null;
-  lastStopAt: number | null;
-  lastRealPromptAt: number | null;
-  createdAt: number;
-  lastEventAt: number;
-  /** when the user last saw it; null = never */
-  seenAt: number | null;
-  /** when Claude compacted the conversation outside a turn (idle compaction); null again with the next turn */
-  compactedAt: number | null;
-}
+export * from "./record";
 
 const STOP_DEDUPE_MS = 10_000;
+/** A scan takes seconds at most; a longer lead over the end of the turn is a clock set back. */
+const SCAN_LEAD_MS = 60_000;
 const FILE_WAIT_ID = "file";
 const THROTTLE_ERRORS = new Set(["rate_limit", "overloaded"]);
 
-export const jobsOf = (tasks: BackgroundTask[]): Map<string, BackgroundKind> =>
-  new Map(tasks.map((t) => [t.id, t.kind]));
-
-export function newSession(
-  key: SessionKey,
-  hostKind: HostKind,
-  at: number,
-  cwd: string,
-  agent: Agent = "claude",
-): SessionRecord {
-  return {
-    key,
-    hostKind,
-    agent,
-    instance: null,
-    title: null,
-    cwd,
-    file: null,
-    fileLinkedAt: null,
-    phase: "idle",
-    waits: new Map(),
-    background: new Map(),
-    backgroundChangedAt: at,
-    detail: null,
-    errorType: null,
-    episode: null,
-    lastStopAt: null,
-    lastRealPromptAt: null,
-    createdAt: at,
-    lastEventAt: at,
-    seenAt: null,
-    compactedAt: null,
-  };
-}
-
 export function deriveState(rec: SessionRecord): SessionState {
-  let permission = false;
-  let input = false;
-  for (const reason of rec.waits.values()) {
-    if (reason === "permission") permission = true;
-    else input = true;
-  }
-  if (permission) return "needs_permission";
-  if (input) return "needs_input";
+  if ([...rec.waits.values()].includes("permission")) return "needs_permission";
+  if (rec.waits.size > 0) return "needs_input";
   const rest: SessionState = rec.background.size > 0 ? "background" : "idle";
   switch (rec.phase) {
     case "error":
@@ -119,9 +34,15 @@ export function waitReasonFor(waitingFor: string | null): WaitReason {
     : "input";
 }
 
-function startEpisodeIfAlarm(rec: SessionRecord, before: SessionState, at: number): void {
+const isWait = (state: SessionState): boolean =>
+  state === "needs_permission" || state === "needs_input";
+
+function updateEpisode(rec: SessionRecord, before: SessionState, at: number): void {
   const after = deriveState(rec);
+  if (isWait(after) && !isWait(before)) rec.seenAfterWait = rec.episode?.seen ?? false;
   if (isAlarm(after) && after !== before) rec.episode = { since: at, seen: false };
+  const back = isWait(before) && (after === "done_unseen" || after === "error");
+  if (back && rec.seenAfterWait && rec.episode) rec.episode.seen = true;
 }
 
 /** Key for waits without tool_use_id: scoped per agent ("main" = top level) and tool ("?" = unknown). */
@@ -178,13 +99,19 @@ export function applyEvent(rec: SessionRecord, ev: CoreEvent): void {
       }
       break;
     case "tool_start":
+      // a subagent outside a running turn is a background job
+      if (ev.agentId !== null && rec.phase !== "working") break;
       rec.phase = "working";
       rec.errorType = null;
       rec.detail = ev.toolName;
       break;
-    case "tool_end":
+    case "tool_end": {
+      const open = rec.waits.size;
       clearToolWaits(rec, ev.toolName, ev.toolUseId, ev.agentId);
+      // whoever answers a subagent looked; a late tool_end of the turn itself may only end a stale file wait
+      if (ev.agentId !== null && rec.waits.size < open) rec.seenAfterWait = true;
       break;
+    }
     case "wait_start": {
       const anonymous = ev.waitId === null && (ev.toolName ?? null) === null;
       // probe B: a Notification follows the real request ~8 s later without any reference, so it is a
@@ -196,7 +123,7 @@ export function applyEvent(rec: SessionRecord, ev: CoreEvent): void {
       break;
     }
     case "wait_end":
-      rec.waits.delete(ev.waitId);
+      if (rec.waits.delete(ev.waitId)) rec.seenAfterWait = true;
       break;
     case "stop": {
       const dedupe =
@@ -213,6 +140,7 @@ export function applyEvent(rec: SessionRecord, ev: CoreEvent): void {
       }
       if (!dedupe || !rec.episode) rec.episode = { since: ev.at, seen: false };
       rec.lastStopAt = ev.at;
+      rec.turnEndedAt = ev.at;
       return;
     }
     case "background_snapshot": {
@@ -226,11 +154,14 @@ export function applyEvent(rec: SessionRecord, ev: CoreEvent): void {
       rec.waits.clear();
       rec.detail = null;
       rec.errorType = ev.error;
+      rec.seenAfterWait = false;
       rec.phase = THROTTLE_ERRORS.has(ev.error) ? "throttled" : "error";
+      rec.turnEndedAt = ev.at;
       break;
     case "throttle_start":
       rec.phase = "throttled";
       rec.errorType = "quota";
+      rec.turnEndedAt = ev.at;
       break;
     case "quota_resumed":
       if (rec.phase === "throttled") {
@@ -265,7 +196,7 @@ export function applyEvent(rec: SessionRecord, ev: CoreEvent): void {
       return;
   }
   if (rec.phase === "working") rec.compactedAt = null;
-  startEpisodeIfAlarm(rec, before, ev.at);
+  updateEpisode(rec, before, ev.at);
 }
 
 /** `info` is stored by reference: callers pass a fresh object per read and must not mutate it. */
@@ -273,13 +204,17 @@ export function applyFile(rec: SessionRecord, info: SessionFileInfo, at: number)
   const before = deriveState(rec);
   const firstSighting = rec.file === null;
   const prev = rec.file?.status ?? null;
-  const now = info.status;
-  rec.file = info;
+  const prevAt = rec.file?.statusAt ?? Number.POSITIVE_INFINITY;
+  const ended = rec.phase !== "idle" && rec.phase !== "working";
+  // a scan carries its start time: this one may have read the file before the turn ended
+  const lead = ended && rec.turnEndedAt !== null ? rec.turnEndedAt - at : -1;
+  const stale = info.status === "busy" && prev !== "busy" && lead >= 0 && lead <= SCAN_LEAD_MS;
+  rec.file = stale ? { ...info, status: "idle" } : info;
+  const now = rec.file.status;
   if (rec.fileLinkedAt === null) rec.fileLinkedAt = at;
   if (info.cwd) rec.cwd = info.cwd;
 
   if (firstSighting) {
-    // also for hook-first sessions: a waiting file may be the only signal (e.g. no PermissionRequest hook)
     if (now === "waiting") rec.waits.set(FILE_WAIT_ID, waitReasonFor(info.waitingFor));
     else if (now === "busy" && rec.phase === "idle") rec.phase = "working";
   } else if (prev === "waiting" && now !== "waiting") {
@@ -287,14 +222,17 @@ export function applyFile(rec: SessionRecord, info: SessionFileInfo, at: number)
     if (now === "idle" && rec.phase === "working") rec.phase = "idle";
   } else if (prev !== "waiting" && now === "waiting") {
     rec.waits.set(FILE_WAIT_ID, waitReasonFor(info.waitingFor));
-  } else if (prev === "busy" && now === "idle" && rec.phase === "working") {
-    rec.phase = "idle";
+  } else if (now === "idle" && rec.phase === "working") {
+    // idle in both reads with a newer status time: a whole turn, ended by Esc, ran between them
+    if (prev === "busy" || (prev === "idle" && (info.statusAt ?? 0) > prevAt)) {
+      rec.phase = "idle";
+      rec.waits.clear();
+    }
   }
-  // file turned busy (e.g. permission answered, new turn, resumed after an error) -> working
   if (!firstSighting && now === "busy" && prev !== "busy" && rec.phase !== "working") {
     rec.phase = "working";
     rec.errorType = null;
   }
   if (rec.phase === "working") rec.compactedAt = null;
-  startEpisodeIfAlarm(rec, before, at);
+  updateEpisode(rec, before, at);
 }

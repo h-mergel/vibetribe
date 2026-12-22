@@ -15,7 +15,3 @@ export const DEVICES: readonly DeviceInfo[] = [
 export function deviceOfType(type: number | undefined): DeviceInfo | null {
   return type === undefined ? null : (DEVICES.find((d) => d.type === type) ?? null);
 }
-
-export function deviceOfModel(model: string): DeviceInfo | null {
-  return DEVICES.find((d) => d.model === model) ?? null;
-}

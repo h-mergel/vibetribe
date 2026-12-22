@@ -50,7 +50,7 @@
   <g fill="#1f2328" font-size="15" font-weight="bold">
     <text x="100" y="54">Claude Code</text>
     <text x="100" y="124">opencode</text>
-    <text x="100" y="195">Files on this PC</text>
+    <text x="100" y="195">Claude's files</text>
     <text x="100" y="291">Anthropic account</text>
     <text x="100" y="471">GitLab</text>
     <text x="290" y="88">reporter</text>
@@ -66,8 +66,8 @@
   <g fill="#57606a">
     <text x="100" y="73">hooks, statusline</text>
     <text x="100" y="143">VibeTribe's plugin</text>
-    <text x="100" y="213">session files,</text>
-    <text x="100" y="230">Claude Desktop's pins</text>
+    <text x="100" y="213">running sessions,</text>
+    <text x="100" y="230">pinned sessions</text>
     <text x="100" y="309">limits,</text>
     <text x="100" y="326">remote sessions</text>
     <text x="100" y="491">your projects</text>

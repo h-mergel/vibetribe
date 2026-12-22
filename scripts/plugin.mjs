@@ -22,7 +22,6 @@ const BUILD = {
 const CODE_ONLY = {
   "plugin:headless": "packages/plugin-code/src/headless.ts",
   "deck:render": "packages/plugin-code/scripts/render-scenario.ts",
-  "profile:layout": "packages/plugin-code/scripts/profile-files.ts",
 };
 
 const DRIFT = {
@@ -54,7 +53,6 @@ export function planOf(command, argv) {
       return { steps: [["tsx", DRIFT[which], ...rest]] };
     case "plugin:headless":
     case "deck:render":
-    case "profile:layout":
       return which === "ci"
         ? { error: `${command}: not available for ci` }
         : { steps: [["tsx", CODE_ONLY[command], ...rest]] };

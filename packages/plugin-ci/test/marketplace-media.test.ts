@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 import { describe, expect, it } from "vitest";
 import { DEVICE_HEIGHT, DEVICE_WIDTH } from "../scripts/marketplace-deck";
+import { STATE_TILES } from "../scripts/marketplace-gallery";
 import { appIconSvg, deviceImagePath, writeMedia } from "../scripts/marketplace-media";
 
 const repo = fileURLToPath(new URL("../../..", import.meta.url));
@@ -20,12 +21,17 @@ const device = Buffer.from(
 );
 
 describe("CI marketplace media", () => {
-  it("with a device image writes the thumbnail, the gallery image and the 288 px icon", () => {
+  it("with a device image writes the thumbnail, the gallery and the 288 px icon", () => {
     const out = mkdtempSync(join(tmpdir(), "vt-ci-media-"));
     const image = join(out, "device.png");
     writeFileSync(image, device);
     const { written, skipped } = writeMedia(repo, join(out, "media"), image);
-    const pictures = ["thumbnail.png", "gallery-1-pipelines.png"];
+    const pictures = [
+      "thumbnail.png",
+      "gallery-1-pipelines.png",
+      "gallery-2-states.png",
+      "gallery-3-setup.png",
+    ];
     expect(skipped).toBeNull();
     expect([...written].sort()).toEqual([...pictures, "icon.png"].sort());
     expect(readdirSync(join(out, "media")).sort()).toEqual([...written].sort());
@@ -37,16 +43,24 @@ describe("CI marketplace media", () => {
     expect(thumbnail.equals(gallery)).toBe(false);
   }, 30_000);
 
-  it("without the device image writes only the icon and says why", () => {
+  it("without the device image skips only the two device images and says why", () => {
     const out = mkdtempSync(join(tmpdir(), "vt-ci-media-"));
     const missing = join(out, "no-such-device.png");
     const { written, skipped } = writeMedia(repo, join(out, "media"), missing);
-    expect(written).toEqual(["icon.png"]);
+    const rest = ["gallery-2-states.png", "gallery-3-setup.png", "icon.png"];
+    expect([...written].sort()).toEqual(rest);
     expect(skipped?.names).toEqual(["thumbnail.png", "gallery-1-pipelines.png"]);
     expect(skipped?.reason).toContain(missing);
     expect(skipped?.reason).toContain("VIBETRIBE_DEVICE_IMAGE");
-    expect(readdirSync(join(out, "media"))).toEqual(["icon.png"]);
+    expect(readdirSync(join(out, "media")).sort()).toEqual(rest);
   }, 30_000);
+
+  it("the states image shows every state a pipeline can have", () => {
+    const states = STATE_TILES.map(([tile]) => (tile.kind === "pipeline" ? tile.state : null));
+    expect(new Set(states)).toEqual(
+      new Set(["failed", "manual", "running", "success", "canceled"]),
+    );
+  });
 
   it("takes the device image from the environment, else from assets-local", () => {
     expect(deviceImagePath("/repo", { VIBETRIBE_DEVICE_IMAGE: "/x/shot.png" })).toBe("/x/shot.png");

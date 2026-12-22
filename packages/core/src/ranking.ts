@@ -65,8 +65,10 @@ export class InboxCycler {
       this.#current = null;
       return null;
     }
-    const withinWindow = this.#lastPressAt !== null && now - this.#lastPressAt < CYCLE_WINDOW_MS;
-    this.#index = withinWindow ? (this.#index + 1) % waiting.length : 0;
+    if (this.#inWindow(now)) {
+      const at = waiting.findIndex((v) => v.id === this.#current);
+      this.#index = (at < 0 ? this.#index : at + 1) % waiting.length;
+    } else this.#index = 0;
     this.#lastPressAt = now;
     this.#current = waiting[this.#index]?.id ?? null;
     return this.#current;
@@ -77,21 +79,21 @@ export class InboxCycler {
    * with its position); null outside the window.
    */
   current(now: number): string | null {
-    if (this.#lastPressAt === null || now - this.#lastPressAt >= CYCLE_WINDOW_MS) return null;
-    return this.#current;
+    return this.#inWindow(now) ? this.#current : null;
   }
 
   /** Returns the session the user landed on once the window has passed (to be marked seen), once. */
   settle(now: number): string | null {
-    if (
-      this.#current !== null &&
-      this.#lastPressAt !== null &&
-      now - this.#lastPressAt >= CYCLE_WINDOW_MS
-    ) {
-      const landed = this.#current;
-      this.#current = null;
-      return landed;
-    }
-    return null;
+    if (this.#inWindow(now)) return null;
+    const landed = this.#current;
+    this.#current = null;
+    return landed;
+  }
+
+  /** A negative age means the clock was set back: the window is over. */
+  #inWindow(now: number): boolean {
+    if (this.#lastPressAt === null) return false;
+    const age = now - this.#lastPressAt;
+    return age >= 0 && age < CYCLE_WINDOW_MS;
   }
 }

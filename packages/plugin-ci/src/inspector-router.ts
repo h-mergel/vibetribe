@@ -11,7 +11,13 @@ function requestOf(value: unknown): GitlabRequest | null {
     case "remove-token":
       return { type: value.type };
     case "token":
-      return typeof value.token === "string" ? { type: "token", token: value.token } : null;
+      return typeof value.token === "string"
+        ? {
+            type: "token",
+            token: value.token,
+            origin: typeof value.origin === "string" ? value.origin : null,
+          }
+        : null;
     case "add-project":
       return typeof value.path === "string" ? { type: "add-project", path: value.path } : null;
     case "remove-project":

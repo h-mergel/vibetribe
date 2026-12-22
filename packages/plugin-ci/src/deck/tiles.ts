@@ -73,8 +73,8 @@ export function pipelineTile(
   if (!unit) return { kind: "empty" };
   const level = unitLevel(unit, s, ctx);
   const clockAt = ctx.breathes && level !== null ? breathStepStart(s.now, unit.since) : s.now;
-  const lastAt = s.record.lastAt;
   const project = s.view?.projects.find((p) => p.id === unit.projectId);
+  const lastAt = project?.lastAt ?? s.record.lastAt;
   let note: string | null = null;
   if (project?.error === GITLAB_NOT_FOUND) note = "Not found";
   else if (lastAt !== null && s.now - lastAt > GITLAB_STALE_MS)

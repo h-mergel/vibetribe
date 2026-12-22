@@ -40,14 +40,7 @@ pnpm plugin:deploy ci   # VibeTribe CI, if you want it
 
 **4. Quit the Stream Deck app completely and start it again** (on a Mac from the Dock, so it doesn't inherit a terminal's environment).
 
-**5. Place the keys** – drag the actions onto keys, or:
-
-```bash
-pnpm profile:layout show  <ProfilesV3>
-pnpm profile:layout apply <ProfilesV3> <layout.json> [--write]
-```
-
-Without `--write` you only get a preview. `--write` refuses while Stream Deck is running, backs up both manifests and moves other keys to page 2. On a Mac, `show` without a folder reads `~/Library/Application Support/com.elgato.StreamDeck/ProfilesV3`.
+**5. Place the keys** – drag the actions onto keys in the Stream Deck app.
 
 VibeTribe CI needs only steps 1, 3 and 4. If a VibeTribe older than 2.0 is installed, deploy Code first: both would write the same GitLab files.
 
@@ -90,14 +83,13 @@ VibeTribe CI needs only steps 1, 3 and 4. If a VibeTribe older than 2.0 is insta
 | `pnpm plugin:pack` | Builds, runs `streamdeck validate`, packs to `dist/dev.h2k.vibetribe/dev.h2k.vibetribe.streamDeckPlugin` and writes Maker Console media to `dist/dev.h2k.vibetribe/marketplace/`; with DejaVu Sans installed it also refreshes `docs/readme/setup.png`. The thumbnail and `gallery-1-deck` need the official MK.2 image (`VIBETRIBE_DEVICE_IMAGE`, default `assets-local/mk2-front.png`); without it the command still packs and names what it skipped |
 | `pnpm plugin:pack ci` | Builds VibeTribe CI, validates and packs it to `dist/dev.h2k.vibetribe-ci/`; Code's output stays |
 
-The plugin scripts (`plugin:build`, `plugin:pack`, `plugin:deploy`, `plugin:headless`, `deck:render`, `profile:layout`, `drift`) take `code` (the default) or `ci` as their first argument (`scripts/plugin.mjs`); `plugin:headless`, `deck:render` and `profile:layout` exist for Code only and say `not available for ci`. `scripts/pack.sh` and `scripts/deploy.sh` take `<plugin-dir> <uuid>`; each plugin packs in its own `dist/stage/<uuid>` and `dist/<uuid>`.
+The plugin scripts (`plugin:build`, `plugin:pack`, `plugin:deploy`, `plugin:headless`, `deck:render`, `drift`) take `code` (the default) or `ci` as their first argument (`scripts/plugin.mjs`); `plugin:headless` and `deck:render` exist for Code only and say `not available for ci`. `scripts/pack.sh` and `scripts/deploy.sh` take `<plugin-dir> <uuid>`; each plugin packs in its own `dist/stage/<uuid>` and `dist/<uuid>`.
 
 ## On the real machine (consent)
 
 - `node packages/reporter/dist/reporter.mjs setup [--uninstall]` adds or removes hooks and the statusline passthrough in `~/.claude/settings.json` (backup, atomic). Order: Windows first (through the `\\wsl.localhost` path, creates the token), then WSL.
 - `pnpm plugin:deploy` copies the plugin to `%APPDATA%\Elgato\StreamDeck\Plugins\dev.h2k.vibetribe.sdPlugin`. Then quit the Stream Deck app **completely** and start it again: `streamdeck://plugins/restart/dev.h2k.vibetribe` does nothing outside developer mode, and a first install needs the restart too. A `.streamDeckPlugin` of the same version isn't reinstalled by the app, so deploy instead. `pnpm plugin:deploy ci` does the same for `dev.h2k.vibetribe-ci.sdPlugin`.
 - `node <path>\packages\hub\dist\hub.mjs` starts the hub on its own under Windows and reads real session files and credentials. Never alongside the plugin.
-- `pnpm profile:layout show <ProfilesV3>` and `apply <ProfilesV3> <layout.json> [--write]` rearrange page 1 of the MK.2 profile and move other keys with their images to page 2. Other keys stay byte for byte; it aborts rather than lose anything; without `--write` it only previews. `--write` refuses while `StreamDeck.exe` runs, backs up both manifests as `manifest.json.vibetribe-<time>.bak`, writes atomically (page 2 before page 1), reads back and restores on failure. `--i-checked-streamdeck-is-closed` overrides only "can't check", never a running app. Back up `%APPDATA%\Elgato\StreamDeck\ProfilesV3` first.
 - `pnpm e2e:live --spend-tokens` is a real end-to-end run that **costs tokens** (Haiku, one turn "ok", at most $0.05 per host): `claude -p` in a throwaway folder with the installed hooks against the hub in the running Stream Deck app. Never add `--bare`: it switches off the hooks and makes the test worthless. It checks Haiku without an API key, hooks, Done on the deck, the session file and the disappearance at the end via `/debug/state.json`, and prints the cost. Never in `pnpm check` or CI: without the flag or with `CI` set it exits 2. If aborted early, its session stays on the deck until the hub removes it. Windows uses `claude.exe`; WSL only if `claude` is on the `PATH`.
 
 ## Read-only check
@@ -118,7 +110,6 @@ The repo also lives natively on a Mac, and the plugin runs there with its own hu
 - Sign-in: a press on `Sign in` writes `~/.vibetribe/sign-in.command` (mode `0700`, `claude auth login` without API keys from the environment) and opens it with `/usr/bin/open -a Terminal`. It runs on the press without a keychain lock check, so any password prompt then comes from Claude Code itself.
 - Keychain: the plugins read it only through `/usr/bin/security` after a dialog-free JXA lock check; for Code locked or unknown means no read and `Sign in`. VibeTribe CI's GitLab token is the generic password of service `dev.h2k.vibetribe.gitlab`, account = origin.
 - `pnpm drift` runs natively and checks the Mac side: Desktop folder, pins, Desktop session files, session files and `procStart` of live pids, the keychain login (lock check first, only "entry present, field names fit"), session list, usage, port file and the plugin folder. No WSL lines. `pnpm drift ci` runs natively too and reads the token from the keychain.
-- `pnpm profile:layout show` without a folder reads `~/Library/Application Support/com.elgato.StreamDeck/ProfilesV3`; `apply … --write` refuses while `pgrep -x "Stream Deck"` finds the app.
 - `pnpm e2e:live` and `packages/plugin-ci/scripts/probe-dpapi.ts` drive Windows only and stop on a Mac with a message.
 - Logs: `~/Library/Application Support/vibetribe/logs/plugin.log`, `hub.log` and `ci.log`.
 

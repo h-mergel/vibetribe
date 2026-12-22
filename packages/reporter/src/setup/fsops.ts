@@ -12,7 +12,7 @@ import {
   renameSync,
   rmSync,
   statSync,
-  writeSync,
+  writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
 
@@ -53,7 +53,7 @@ export function writeFileAtomic(path: string, content: string, mode?: number): v
   viaTemp(real, (tmp) => {
     const fd = openSync(tmp, "w", keep ?? 0o666);
     try {
-      writeSync(fd, content);
+      writeFileSync(fd, content);
       fsyncSync(fd);
     } finally {
       closeSync(fd);

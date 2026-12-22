@@ -64,6 +64,7 @@ export class Hub {
       this.#limits.ingestStatusline(
         { fiveHour: env.fiveHour ?? undefined, sevenDay: env.sevenDay ?? undefined },
         at,
+        keyOf({ host: env.source.host, sessionId: env.session.id }),
       );
     } else {
       for (const ev of normalizeHook(env, at)) {
@@ -233,6 +234,7 @@ export class Hub {
 
   tick(now: number): void {
     const removed = this.#store.tick(now);
+    this.#limits.keepStatuslines(new Set(this.#store.view(now).map((v) => v.id)));
     for (const r of removed)
       if (r.key.host === REMOTE_HOST && r.reason === "no_signal_timeout") {
         this.#remote.forget(r.key.sessionId);

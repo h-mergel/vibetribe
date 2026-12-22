@@ -86,11 +86,11 @@ export interface Unit extends UnitKey {
 
 const FINISHED: ReadonlySet<PipelineStatus> = new Set(["failed", "success", "canceled"]);
 
-export const failedAtOf = (p: PipelineInfo): number => p.finishedAt ?? p.updatedAt;
+const failedAtOf = (p: PipelineInfo): number => p.finishedAt ?? p.updatedAt;
 export const seenKeyOf = (r: Red): string => `${r.id}:${r.failedAt}`;
 
 /** The snapshot of `p`, keeping the start time while the pipeline stays in the same status. */
-export function snapOf(p: PipelineInfo, prev: Snap | null): Snap {
+function snapOf(p: PipelineInfo, prev: Snap | null): Snap {
   const same = prev !== null && prev.id === p.id && prev.status === p.status;
   const since = same
     ? prev.since
@@ -104,6 +104,87 @@ export function snapOf(p: PipelineInfo, prev: Snap | null): Snap {
     since,
     doneAt: p.finishedAt ?? p.updatedAt,
   };
+}
+
+export function createUnit(key: UnitKey, p: PipelineInfo, main: boolean, own: boolean): Unit {
+  const u: Unit = {
+    ...key,
+    projectId: p.projectId,
+    main,
+    own,
+    tag: false,
+    latest: snapOf(p, null),
+    done: null,
+    greenId: null,
+    red: null,
+    seenKey: null,
+    seenAt: null,
+    checkedAt: null,
+  };
+  applyPipeline(u, p);
+  return u;
+}
+
+/**
+ * One pipeline update. Pipelines may finish out of ID order, so repair, replacement and
+ * display compare against the red target and the newest settled pipeline, not the newest one.
+ */
+export function applyPipeline(u: Unit, p: PipelineInfo): void {
+  if (u.red && p.id === u.red.id) {
+    // The red target itself: a retry runs, fails again (new failure time) or repairs it. The
+    // failure time changes only on an observed retry: list items and the single fetch carry
+    // different time fields, and a seen red must not breathe again because of that.
+    if (p.status === "failed") {
+      const failedAt = u.red.retrying ? failedAtOf(p) : u.red.failedAt;
+      u.red = { ...u.red, webUrl: p.webUrl, failedAt, retrying: false };
+    } else if (p.status === "success") {
+      u.red = null;
+    } else {
+      u.red = { ...u.red, retrying: p.status === "running" };
+    }
+  } else if (p.status === "failed" && p.id >= (u.red?.id ?? u.greenId ?? -1)) {
+    // A newer failure than the target replaces it; without red, one newer than the last
+    // green or that green itself, which can run again (a manual job) and fail.
+    u.red = { id: p.id, webUrl: p.webUrl, failedAt: failedAtOf(p), retrying: false };
+  } else if (p.status === "success" && u.red && p.id > u.red.id) {
+    u.red = null;
+  }
+  if (p.status === "success" && p.id > (u.greenId ?? -1)) u.greenId = p.id;
+  if (p.id >= u.latest.id) u.latest = snapOf(p, u.latest);
+  if (p.status !== "running") {
+    if (!u.done || p.id >= u.done.id) u.done = snapOf(p, u.done);
+  } else if (u.done?.id === p.id) {
+    u.done = null; // a settled pipeline runs again
+  }
+}
+
+/** Forgets a pipeline deleted in GitLab; false when the unit knows no other one. */
+export function forgetPipeline(u: Unit, id: number): boolean {
+  if (u.red?.id === id) u.red = null;
+  if (u.done?.id === id) u.done = null;
+  if (u.latest.id !== id) return true;
+  const rest = u.done ?? (u.red && snapOfRed(u.red));
+  if (rest) u.latest = rest;
+  return rest !== null;
+}
+
+const snapOfRed = (r: Red): Snap => ({
+  id: r.id,
+  status: r.retrying ? "running" : "failed",
+  webUrl: r.webUrl,
+  since: r.failedAt,
+  doneAt: r.failedAt,
+});
+
+/**
+ * What a unit that is not red shows: the newest settled pipeline, or a newer running one. A
+ * manual pipeline stays until a newer one settles.
+ */
+export function shownOf(u: Unit): Snap {
+  const d = u.done;
+  if (!d) return u.latest;
+  const newerRuns = u.latest.status === "running" && u.latest.id > d.id;
+  return newerRuns && d.status !== "manual" ? u.latest : d;
 }
 
 /** Urgency tiers (spec §5): failed unseen, failed seen, manual, running, success, canceled. */

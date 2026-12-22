@@ -1,6 +1,6 @@
 # VibeTribe CI – Marketplace listing
 
-Texts for the Elgato Maker Console (organisation **h2k.dev**, price: free). The long description may have at most 4000 characters there. Media: `pnpm plugin:pack ci` writes the thumbnail, the gallery image and the app icon to `dist/dev.h2k.vibetribe-ci/marketplace/`.
+Texts for the Elgato Maker Console (organisation **h2k.dev**, price: free). The long description may have at most 4000 characters there. Media: `pnpm plugin:pack ci` writes the thumbnail, the gallery images and the app icon to `dist/dev.h2k.vibetribe-ci/marketplace/`.
 
 ## Name
 

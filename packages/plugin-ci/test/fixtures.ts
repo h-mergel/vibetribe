@@ -26,7 +26,7 @@ export const gitlab = (units: UnitView[], over: Partial<GitlabView> = {}): Gitla
   user: "h2k",
   tokenExpiresAt: null,
   units,
-  projects: [{ id: 1, name: "shop-api", error: null }],
+  projects: [{ id: 1, name: "shop-api", error: null, lastAt: null }],
   ...over,
 });
 

@@ -7,7 +7,8 @@ export const GITLAB_PANEL_MAX_PROJECTS = 20;
 /** What the property inspector asks for (inside `{gitlab: …}`). */
 export type GitlabRequest =
   | { type: "refresh" }
-  | { type: "token"; token: string }
+  /** `origin`: the address the user saw while entering it; null (an older page) is refused. */
+  | { type: "token"; token: string; origin: string | null }
   | { type: "remove-token" }
   | { type: "add-project"; path: string }
   | { type: "remove-project"; id: number };

@@ -64,6 +64,10 @@ Windows and macOS.
 - New: the key settings show Claude Code and opencode on a line each, for Windows, the Mac and WSL, so you see what one click sets up. The buttons are now called "Set up", "Update" and "Remove".
 - New: a press on a session key that has no link to open marks the session as seen, so its Done no longer waits for a long press.
 - New: the Back key of the profile shows a return arrow (up, then left).
+- Fixed: the inbox key no longer skips a waiting session when you press it quickly.
+- Fixed: a session no longer stays on Working after a quick Esc, and Done no longer disappears while a subagent works in the background.
+- Fixed: an idle terminal session no longer replaces newer limits with old ones.
+- After this update the status key shows "Setup" once. Open the key settings and click "Update"; if you set up WSL too, then click "Update in WSL". If you use opencode, restart it afterwards, its background server too.
 - Not installing VibeTribe CI? The files from earlier versions stay where they were: the token (`%USERPROFILE%\.vibetribe\gitlab-token` on Windows, the login-keychain item `dev.h2k.vibetribe.gitlab` on a Mac) and `pipelines.json` and `gitlab-settings.json` in `%APPDATA%\vibetribe` (`~/Library/Application Support/vibetribe` on a Mac). Delete them if you want them gone.
 
 ## Release notes 1.3.3.0

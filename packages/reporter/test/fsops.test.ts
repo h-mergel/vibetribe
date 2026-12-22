@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -13,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 import { writeFileAtomic, writeJsonWithBackup } from "../src/setup/fsops";
 
@@ -94,6 +96,33 @@ describe("writeFileAtomic failure", () => {
     writeFileSync(`${file}.vibetribe.tmp`, "stale");
     writeFileAtomic(file, "new");
     expect(readFileSync(file, "utf8")).toBe("new");
+    expect(existsSync(`${file}.vibetribe.tmp`)).toBe(false);
+  });
+
+  // a file size limit makes the OS accept only the first part of a write, as a full disk does
+  it.skipIf(!posix)("throws and keeps the original when only part can be written", async () => {
+    const dir = tmp();
+    const file = join(dir, "settings.json");
+    writeFileSync(file, "original");
+    const script = join(dir, "write.mjs");
+    await build({
+      stdin: {
+        contents: `import { writeFileAtomic } from "./fsops";
+          writeFileAtomic(process.argv[2], "x".repeat(1_000_000));`,
+        resolveDir: join(import.meta.dirname, "../src/setup"),
+      },
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      outfile: script,
+    });
+    const limited = 'ulimit -f 8 && exec "$0" "$@"';
+    const run = spawnSync("sh", ["-c", limited, process.execPath, script, file], {
+      encoding: "utf8",
+    });
+    expect(readFileSync(file, "utf8")).toBe("original");
+    expect(run.stderr).toContain("EFBIG");
+    expect(run.status).toBe(1);
     expect(existsSync(`${file}.vibetribe.tmp`)).toBe(false);
   });
 });

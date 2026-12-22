@@ -211,7 +211,6 @@ describe("package boundaries", () => {
       "packages/deck/src/bundled-profile.ts",
       "packages/plugin-code/src/layouts.ts",
       "packages/plugin-ci/src/layouts.ts",
-      "packages/plugin-code/scripts/profile-layout.ts",
     ]);
     const violations = sources
       .filter((s) => s.area !== "test" && !allowedFiles.has(s.rel))

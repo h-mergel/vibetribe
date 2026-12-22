@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { build } from "esbuild";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { signInScript, startSignInMac, writeExecutableSync } from "../src/usage/sign-in-mac";
 
@@ -49,6 +51,35 @@ describe("writeExecutableSync", () => {
     expect(readFileSync(path, "utf8")).toBe("new");
     expect(statSync(path).mode & 0o777).toBe(0o700);
   });
+
+  // a file size limit makes the OS accept only the first part of a write, as a full disk does
+  it.skipIf(process.platform === "win32")(
+    "throws and keeps the original when only part can be written",
+    async () => {
+      const dir = temp();
+      const path = join(dir, "f.command");
+      writeFileSync(path, "original");
+      const script = join(dir, "write.mjs");
+      await build({
+        stdin: {
+          contents: `import { writeExecutableSync } from "./sign-in-mac";
+            writeExecutableSync(process.argv[2], "x".repeat(1_000_000));`,
+          resolveDir: join(import.meta.dirname, "../src/usage"),
+        },
+        bundle: true,
+        platform: "node",
+        format: "esm",
+        outfile: script,
+      });
+      const limited = 'ulimit -f 8 && exec "$0" "$@"';
+      const run = spawnSync("sh", ["-c", limited, process.execPath, script, path], {
+        encoding: "utf8",
+      });
+      expect(readFileSync(path, "utf8")).toBe("original");
+      expect(run.stderr).toContain("EFBIG");
+      expect(run.status).toBe(1);
+    },
+  );
 });
 
 describe("startSignInMac", () => {

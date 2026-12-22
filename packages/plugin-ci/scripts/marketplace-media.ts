@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { svgToPng } from "@vibetribe/render/png";
 import { decodePng, encodePng, type Raster, shrinkToWidth } from "@vibetribe/render/raster";
 import { composeDeck, DEVICE_BOX, DEVICE_HEIGHT, DEVICE_WIDTH } from "./marketplace-deck";
+import { setupGallerySvg, statesGallerySvg } from "./marketplace-gallery";
 
 /** Maker Console: the app icon is a 288×288 PNG; thumbnail and gallery images are 1920×960. */
 const ICON_SIZE = 288;
@@ -15,6 +16,8 @@ const TEXT = "#E6E9ED";
 
 const THUMBNAIL = "thumbnail.png";
 const PIPELINES_IMAGE = "gallery-1-pipelines.png";
+const STATES_IMAGE = "gallery-2-states.png";
+const SETUP_IMAGE = "gallery-3-setup.png";
 
 const canvas = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${GALLERY_WIDTH}" height="${GALLERY_HEIGHT}" font-family="DejaVu Sans">` +
@@ -89,13 +92,17 @@ export function writeMedia(repo: string, out: string, deviceImageFile: string): 
     "imgs",
     "plugin",
   );
-  const icon = write(
-    "icon.png",
-    svgToPng(appIconSvg(readFileSync(join(logo, "marketplace.svg"), "utf8")), ICON_SIZE),
-  );
+  const always = [
+    write(STATES_IMAGE, svgToPng(statesGallerySvg(), GALLERY_WIDTH)),
+    write(SETUP_IMAGE, svgToPng(setupGallerySvg(), GALLERY_WIDTH)),
+    write(
+      "icon.png",
+      svgToPng(appIconSvg(readFileSync(join(logo, "marketplace.svg"), "utf8")), ICON_SIZE),
+    ),
+  ];
   if (!existsSync(deviceImageFile))
     return {
-      written: [icon],
+      written: always,
       skipped: {
         names: [THUMBNAIL, PIPELINES_IMAGE],
         reason: `no device image at ${deviceImageFile} (set VIBETRIBE_DEVICE_IMAGE or copy it there)`,
@@ -106,7 +113,7 @@ export function writeMedia(repo: string, out: string, deviceImageFile: string): 
     written: [
       write(THUMBNAIL, svgToPng(thumbnailSvg(deck), GALLERY_WIDTH)),
       write(PIPELINES_IMAGE, svgToPng(pipelinesGallerySvg(deck), GALLERY_WIDTH)),
-      icon,
+      ...always,
     ],
     skipped: null,
   };

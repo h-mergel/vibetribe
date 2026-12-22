@@ -8,7 +8,7 @@ VibeTribe CI is a plugin of its own with its own profile and keys. It runs witho
 
 1. If you use VibeTribe, update it to **VibeTribe Code 2.0** first. Earlier versions still include GitLab and should not run alongside VibeTribe CI.
 2. Install **VibeTribe CI** from the Elgato Marketplace, or, until it is there, [from source](../../docs/development.md#install-from-source).
-3. Drag the action **Pipelines** (category "VibeTribe") onto your main screen: this is the live key. Click it in the Stream Deck app, enter your GitLab address, save a personal access token with the scope `read_api`, then add your projects.
+3. Drag the action **Pipelines** (category "VibeTribe") onto your main screen: this is the live key. Click it in the Stream Deck app, enter your GitLab address (with `https://`, otherwise the token is not saved), save a personal access token with the scope `read_api`, then add your projects.
 
 There is no on/off switch: a saved token means GitLab runs, and without one the keys say `Set token` and nothing is sent.
 
@@ -43,9 +43,9 @@ VibeTribe CI reuses the GitLab setup you already have: your address, your projec
 
 | You see | Cause | Do |
 |---|---|---|
-| `Set token` on the live key or the pipeline keys | No token is saved, GitLab rejected it, or the saved one was bound to another address; or it cannot be read right now (a locked keychain on a Mac, a very busy PC) | Save a token with the scope `read_api`. If the keys show `Set token` again right after saving, the token lacks `read_api` or has expired: create a new one. A token that cannot be read right now needs no action: VibeTribe CI tries again by itself, after 30 s and then at growing intervals up to 10 min |
-| `Not found` on a pipeline key | GitLab does not know that project for your token (renamed, moved, or no access) | Remove it in the settings and add it again with its current path. The other projects keep running |
-| `As of 14:32` on a pipeline key | The last GitLab data is older than 5 min (network, 5xx, or GitLab asks for a slower pace) | Usually temporary; VibeTribe CI retries with growing pauses, up to 10 min. The live key has an amber frame meanwhile |
+| `Set token` on the live key or the pipeline keys | No token is saved, GitLab rejected it, or the saved one was bound to another address; or it cannot be read right now (a locked keychain on a Mac, a very busy computer) | Save a token with the scope `read_api`. If the keys show `Set token` again right after saving, the token lacks `read_api` or has expired: create a new one. A token that cannot be read right now needs no action: VibeTribe CI tries again by itself, after 30 s and then at growing intervals up to 10 min |
+| `Not found` on a pipeline key | GitLab does not know that project for your token (renamed, moved, or no access) | VibeTribe CI keeps asking by itself, usually every 3 min (every 10 min if GitLab already refused the project when Stream Deck started). Only if the project was moved: remove it in the settings and add it again with its current path. The other projects keep running |
+| `As of 14:32` on a pipeline key | This project has not answered properly for more than 5 min (network, server error, no access, or GitLab asks for a slower pace); the other projects stay current | Usually temporary; VibeTribe CI keeps trying, with growing pauses up to 10 min if no project answers. The live key has an amber frame meanwhile, and the settings show the error next to the project |
 | Red frame on the live key | GitLab rejected the token (also when it has expired), or the server's certificate is not trusted | Open the key settings: with `TLS error` see below, otherwise save a new token |
 | Amber frame on the live key, a date in the settings | The token runs out in less than 7 days | Create a new token and save it |
 | Keys stay empty and the settings show `TLS error` | The server's certificate (often a company certificate) is not trusted by Stream Deck's Node.js | Not solvable in the plugin yet |

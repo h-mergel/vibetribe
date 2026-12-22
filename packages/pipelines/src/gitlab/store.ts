@@ -1,13 +1,13 @@
-import { parseMemory, serializeMemory } from "./memory";
+import { type Ended, parseMemory, serializeMemory } from "./memory";
 import type { PipelineInfo, ProjectInfo } from "./types";
 import {
-  failedAtOf,
-  type Snap,
+  applyPipeline,
+  createUnit,
+  forgetPipeline,
   seenKeyOf,
-  snapOf,
+  shownOf,
   tier,
   type Unit,
-  type UnitKey,
   type UnitView,
   unitKeyOf,
 } from "./unit";
@@ -24,6 +24,15 @@ export const CHECK_EVERY_MS = 10 * 60_000;
  */
 const ENDED_KEEP_MS = 24 * 3_600_000;
 
+/** GitLab keeps the ID when a manual job is started or a job is retried after the unit ended by time. */
+const runsAgain = (e: Ended, p: PipelineInfo): boolean =>
+  !e.gone &&
+  (p.id === e.pipelineId || p.id === e.redId) &&
+  (p.status === "running" || (e.at !== null && p.updatedAt > e.at));
+
+const tracks = (u: Unit, pipelineId: number): boolean =>
+  u.latest.id === pipelineId || u.red?.id === pipelineId;
+
 /**
  * Pipeline units with red-until-green, "fix running" and "seen" (spec §5). Pure: no I/O, no
  * timers; time always comes in as a parameter.
@@ -31,22 +40,32 @@ const ENDED_KEEP_MS = 24 * 3_600_000;
 export class PipelineStore {
   /** The GitLab address the units belong to; a memory of another address is not loaded. */
   readonly #origin: string;
-  /** null until the configured projects are known; units are kept but not shown meanwhile. */
-  #projects: Map<number, ProjectInfo> | null = null;
+  /** Named by GitLab, now or before a restart; units of others are kept but not shown. */
+  readonly #projects = new Map<number, ProjectInfo>();
   readonly #units = new Map<string, Unit>();
-  /** Ended units: their pipelines up to this ID do not bring them back. `at` is set on the next prune. */
-  readonly #ended = new Map<string, { pipelineId: number; at: number | null }>();
+  readonly #ended = new Map<string, Ended>();
+  readonly #answered = new Map<number, number>();
 
   constructor(origin: string) {
     this.#origin = origin;
   }
 
-  setProjects(p: ProjectInfo[]): void {
-    this.#projects = new Map(p.map((x) => [x.id, x]));
+  addProjects(list: ProjectInfo[]): void {
+    for (const p of list) this.#projects.set(p.id, p);
+  }
+
+  /** Forgets everything about projects that are no longer in the settings. */
+  keepOnly(configured: ReadonlySet<number>): void {
+    for (const map of [this.#projects, this.#answered]) {
+      for (const id of map.keys()) if (!configured.has(id)) map.delete(id);
+    }
+    for (const u of this.#units.values()) {
+      if (!configured.has(u.projectId)) this.#units.delete(u.id);
+    }
   }
 
   ingest(projectId: number, list: PipelineInfo[], o: { me: string; now: number }): void {
-    const project = this.#projects?.get(projectId);
+    const project = this.#projects.get(projectId);
     if (!project) return;
     const sorted = list.filter((p) => p.projectId === projectId).sort((a, b) => a.id - b.id);
     for (const p of sorted) {
@@ -57,73 +76,21 @@ export class PipelineStore {
       const own = !main && p.username === o.me;
       if (!main && !own) continue;
       const ended = this.#ended.get(key.id);
-      if (ended && p.id <= ended.pipelineId) continue;
       const unit = this.#units.get(key.id);
-      if (unit) this.#apply(unit, p);
-      else this.#units.set(key.id, this.#create(key, p, main, own));
+      const past = ended !== undefined && p.id <= ended.pipelineId;
+      if (past && !(unit && tracks(unit, p.id)) && !runsAgain(ended, p)) continue;
+      if (unit) applyPipeline(unit, p);
+      else this.#units.set(key.id, createUnit(key, p, main, own));
     }
   }
 
-  #create(key: UnitKey, p: PipelineInfo, main: boolean, own: boolean): Unit {
-    const u: Unit = {
-      ...key,
-      projectId: p.projectId,
-      main,
-      own,
-      tag: false,
-      latest: snapOf(p, null),
-      done: null,
-      greenId: null,
-      red: null,
-      seenKey: null,
-      seenAt: null,
-      checkedAt: null,
-    };
-    this.#apply(u, p);
-    return u;
+  noteAnswer(projectId: number, now: number): void {
+    this.#answered.set(projectId, now);
   }
 
-  /**
-   * One pipeline update. Pipelines may finish out of ID order, so repair, replacement and
-   * display compare against the red target and the newest settled pipeline, not the newest one.
-   */
-  #apply(u: Unit, p: PipelineInfo): void {
-    if (u.red && p.id === u.red.id) {
-      // The red target itself: a retry runs, fails again (new failure time) or repairs it. The
-      // failure time changes only on an observed retry: list items and the single fetch carry
-      // different time fields, and a seen red must not breathe again because of that.
-      if (p.status === "failed") {
-        const failedAt = u.red.retrying ? failedAtOf(p) : u.red.failedAt;
-        u.red = { ...u.red, webUrl: p.webUrl, failedAt, retrying: false };
-      } else if (p.status === "success") {
-        u.red = null;
-      } else {
-        u.red = { ...u.red, retrying: p.status === "running" };
-      }
-    } else if (p.status === "failed" && p.id > (u.red?.id ?? u.greenId ?? -1)) {
-      // A newer failure than the target replaces it; without red, one newer than the last green.
-      u.red = { id: p.id, webUrl: p.webUrl, failedAt: failedAtOf(p), retrying: false };
-    } else if (p.status === "success" && u.red && p.id > u.red.id) {
-      u.red = null;
-    }
-    if (p.status === "success" && p.id > (u.greenId ?? -1)) u.greenId = p.id;
-    if (p.id >= u.latest.id) u.latest = snapOf(p, u.latest);
-    if (p.status !== "running") {
-      if (!u.done || p.id >= u.done.id) u.done = snapOf(p, u.done);
-    } else if (u.done?.id === p.id) {
-      u.done = null; // a settled pipeline runs again
-    }
-  }
-
-  /**
-   * What a unit that is not red shows: the newest settled pipeline, or a newer running one. A
-   * manual pipeline stays until a newer one settles.
-   */
-  #shown(u: Unit): Snap {
-    const d = u.done;
-    if (!d) return u.latest;
-    const newerRuns = u.latest.status === "running" && u.latest.id > d.id;
-    return newerRuns && d.status !== "manual" ? u.latest : d;
+  /** When the project last answered without an error, remembered across restarts. */
+  answeredAt(projectId: number): number | null {
+    return this.#answered.get(projectId) ?? null;
   }
 
   markSeen(unitId: string, now: number): void {
@@ -139,15 +106,28 @@ export class PipelineStore {
     if (u?.own) this.#end(u, null);
   }
 
+  /** A pipeline deleted in GitLab: its unit falls back to what else it knows, or goes until the next one. */
+  dropPipeline(projectId: number, pipelineId: number): void {
+    for (const u of [...this.#units.values()]) {
+      if (u.projectId === projectId && !forgetPipeline(u, pipelineId)) this.#units.delete(u.id);
+    }
+  }
+
   /** The branch check missed but a tag of that name exists: stop checking, keep the unit. */
   markTag(unitId: string): void {
     const u = this.#units.get(unitId);
     if (u) u.tag = true;
   }
 
+  /** `now` is null when the branch or MR is gone; the next prune dates it. */
   #end(u: Unit, now: number | null): void {
     this.#units.delete(u.id);
-    this.#ended.set(u.id, { pipelineId: u.latest.id, at: now });
+    this.#ended.set(u.id, {
+      pipelineId: u.latest.id,
+      redId: u.red?.id ?? null,
+      at: now,
+      gone: now === null,
+    });
   }
 
   /** Own units past their time (spec §5). Units that are not own stay while configured. */
@@ -158,25 +138,30 @@ export class PipelineStore {
       return seen && now - (u.seenAt as number) >= OWN_RED_KEEP_MS;
     }
     if (u.latest.status === "running") return false;
-    return now - this.#shown(u).doneAt >= OWN_DONE_KEEP_MS;
+    return now - shownOf(u).doneAt >= OWN_DONE_KEEP_MS;
   }
 
-  prune(now: number): void {
+  /**
+   * `answered`: the projects whose own list came in this pass. Without it a unit past its time is
+   * only hidden: a run that ended while GitLab was away would count as older than the end.
+   */
+  prune(now: number, answered: ReadonlySet<number>): void {
     for (const [id, e] of this.#ended) {
       if (e.at === null) e.at = now;
       else if (now - e.at >= ENDED_KEEP_MS) this.#ended.delete(id);
     }
+    // the clock was set back: a time in the future would look fresh until it is reached
+    for (const [id, at] of this.#answered) if (at > now) this.#answered.set(id, now);
     for (const u of [...this.#units.values()]) {
-      if (this.#projects && !this.#projects.has(u.projectId)) this.#units.delete(u.id);
-      else if (this.#expired(u, now)) this.#end(u, now);
+      if (answered.has(u.projectId) && this.#expired(u, now)) this.#end(u, now);
     }
   }
 
-  /** Units of configured projects that are not past their time. */
+  /** Units of named projects that are not past their time. */
   #visible(now: number | null): { u: Unit; project: ProjectInfo }[] {
     const out: { u: Unit; project: ProjectInfo }[] = [];
     for (const u of this.#units.values()) {
-      const project = this.#projects?.get(u.projectId);
+      const project = this.#projects.get(u.projectId);
       if (project && (now === null || !this.#expired(u, now))) out.push({ u, project });
     }
     return out;
@@ -216,7 +201,7 @@ export class PipelineStore {
         target: { projectId: u.projectId, pipelineId: red.id, webUrl: red.webUrl, failed: true },
       };
     }
-    const shown = this.#shown(u);
+    const shown = shownOf(u);
     return {
       ...base,
       state: shown.status,
@@ -249,9 +234,11 @@ export class PipelineStore {
     if (u) u.checkedAt = now;
   }
 
-  /** Something runs: a newer pipeline, or a retry of a red one. */
-  wantsFast(): boolean {
-    return this.#visible(null).some(({ u }) => u.latest.status === "running" || !!u.red?.retrying);
+  /** Something runs: a newer pipeline, or a retry of a red one. Projects in `except` do not count. */
+  wantsFast(except: ReadonlySet<number> = new Set()): boolean {
+    return this.#visible(null).some(
+      ({ u }) => !except.has(u.projectId) && (u.latest.status === "running" || !!u.red?.retrying),
+    );
   }
 
   /** Remembered red pipelines, to fetch directly (they may be outside every list). */
@@ -275,6 +262,8 @@ export class PipelineStore {
     return serializeMemory(this.#origin, {
       units: [...this.#units.values()],
       ended: [...this.#ended].map(([id, e]) => ({ id, ...e })),
+      answered: [...this.#answered].map(([id, at]) => ({ id, at })),
+      projects: [...this.#projects.values()],
     });
   }
 
@@ -288,6 +277,8 @@ export class PipelineStore {
     if (!memory) return store;
     for (const u of memory.units) store.#units.set(u.id, u);
     for (const { id, ...e } of memory.ended) store.#ended.set(id, e);
+    for (const { id, at } of memory.answered) store.#answered.set(id, at);
+    store.addProjects(memory.projects);
     return store;
   }
 }

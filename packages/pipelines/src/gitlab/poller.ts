@@ -1,6 +1,15 @@
 import { GITLAB_TOKEN_REJECTED } from "../domain/health";
 import type { GitlabClient } from "./api";
-import { asOwn, collectPass, NO_ACCESS, OWN_WINDOW_MS, type ProjectSlot } from "./collect";
+import {
+  asOwn,
+  collectPass,
+  NO_ACCESS,
+  OWN_WINDOW_MS,
+  type ProjectSlot,
+  type ProjectView,
+  projectView,
+  withoutNews,
+} from "./collect";
 import { Pass } from "./pass";
 import { PipelineStore } from "./store";
 import type { UnitView } from "./unit";
@@ -24,8 +33,7 @@ export interface GitlabView {
   user: string | null;
   tokenExpiresAt: number | null;
   units: UnitView[];
-  /**  once GitLab has named the project */
-  projects: { id: number; name: string; defaultBranch?: string; error: string | null }[];
+  projects: ProjectView[];
 }
 
 /** Where the poller publishes the view and the outcome of each pass. */
@@ -69,7 +77,7 @@ export class GitlabPoller {
     sink: GitlabSink;
     client: GitlabClient;
     origin: string;
-    projects: (number | string)[];
+    projects: number[];
     storage: GitlabStorePorts;
     log?: (l: string) => void;
     now?: () => number;
@@ -103,7 +111,9 @@ export class GitlabPoller {
     } catch {
       text = null;
     }
-    this.#store ??= PipelineStore.fromJSON(text, this.#log, this.#origin);
+    if (this.#store) return this.#store;
+    this.#store = PipelineStore.fromJSON(text, this.#log, this.#origin);
+    this.#store.keepOnly(new Set(this.#slots.map((s) => s.cfg)));
     return this.#store;
   }
 
@@ -111,6 +121,7 @@ export class GitlabPoller {
   async poll(now: number): Promise<number> {
     const store = await this.#ensureStore();
     const pass = new Pass();
+    let answered = false;
     this.#passRunning = true;
     try {
       if (this.#me === null || this.#rejected) {
@@ -124,7 +135,7 @@ export class GitlabPoller {
       }
       const me = this.#me;
       if (me !== null)
-        await collectPass(
+        answered = await collectPass(
           { client: this.#client, slots: this.#slots, store, pass, log: this.#log },
           me,
           now,
@@ -135,12 +146,15 @@ export class GitlabPoller {
     }
     if (pass.unauthorized && !this.#rejected && this.#me !== null) {
       // a token revoked mid-session answers 401 everywhere; /user rejects it too
-      const u = await this.#client.user().catch(() => null);
-      if (u?.kind === "unauthorized") {
+      const u = await this.#client
+        .user()
+        .catch(() => ({ kind: "error", message: "request failed" }) as const);
+      pass.note(u);
+      if (u.kind === "unauthorized") {
         await this.#save(store);
         return this.#reject(now);
       }
-      if (u?.kind === "ok") {
+      if (u.kind === "ok") {
         this.#me = u.value.username;
         this.#tokenExpiresAt = u.value.tokenExpiresAt;
       }
@@ -150,17 +164,28 @@ export class GitlabPoller {
     }
     if (pass.failure === null && this.#me === null) {
       // nothing failed and nothing answered: only a skipped /user gets here
-      pass.failure = { message: "request failed", retryAfterMs: null };
+      pass.failure = {
+        message: "request failed",
+        retryAfterMs: null,
+        rateLimited: false,
+        network: false,
+      };
     }
     await this.#save(store);
     this.#publish(now);
-    const base = store.wantsFast() ? GITLAB_FAST_MS : GITLAB_SLOW_MS;
-    if (pass.failure === null) {
+    const base = store.wantsFast(withoutNews(this.#slots)) ? GITLAB_FAST_MS : GITLAB_SLOW_MS;
+    // a failing project shows its own error; only a 429 slows the healthy ones down
+    if (pass.failure === null || (answered && !pass.failure.rateLimited)) {
       this.#backoff = null;
       this.#sink.markOk(now);
       return base;
     }
-    this.#backoff = Math.min((this.#backoff ?? base) * 2, GITLAB_MAX_BACKOFF_MS);
+    // a laptop that wakes without Wi-Fi is back within seconds, a failing server is not
+    const first = pass.failure.network ? GITLAB_FAST_MS : base * 2;
+    this.#backoff = Math.min(
+      this.#backoff === null ? first : this.#backoff * 2,
+      GITLAB_MAX_BACKOFF_MS,
+    );
     const delay = Math.max(this.#backoff, pass.failure.retryAfterMs ?? 0);
     this.#sink.markError(pass.failure.message);
     this.#log(`gitlab: ${pass.failure.message}; next try in ${Math.round(delay / 1000)} s`);
@@ -265,20 +290,7 @@ export class GitlabPoller {
       user: this.#rejected ? null : this.#me,
       tokenExpiresAt: this.#rejected ? null : this.#tokenExpiresAt,
       units: store ? store.views(now) : [],
-      projects: this.#slots.map((s) =>
-        s.kind === "resolved"
-          ? {
-              id: s.info.id,
-              name: s.info.name,
-              defaultBranch: s.info.defaultBranch,
-              error: s.error,
-            }
-          : {
-              id: typeof s.cfg === "number" ? s.cfg : 0,
-              name: String(s.cfg),
-              error: s.error,
-            },
-      ),
+      projects: this.#slots.map((s) => projectView(s, store)),
     });
   }
 }

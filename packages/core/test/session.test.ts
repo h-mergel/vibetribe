@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { applyEvent, applyFile, deriveState, newSession, waitReasonFor } from "../src/session";
-import { ev, file, KEY } from "./helpers";
+import {
+  applyEvent,
+  applyFile,
+  deriveState,
+  newSession,
+  type SessionRecord,
+  waitReasonFor,
+} from "../src/session";
+import type { CoreEvent, SessionState } from "../src/types";
+import { type EventInput, ev, file, KEY } from "./helpers";
 
 const fresh = (at = 0) => newSession(KEY, "wsl", at, "/home/h/atlas");
 
@@ -120,6 +128,7 @@ describe("waits", () => {
 
   it("parallel subagents: one approval does not clear the other open request", () => {
     const s = fresh();
+    applyEvent(s, ev({ type: "prompt_submit", at: 0, auto: false }));
     applyEvent(s, ev({ type: "wait_start", at: 1, reason: "permission", waitId: "t1" }));
     applyEvent(s, ev({ type: "wait_start", at: 2, reason: "permission", waitId: "t2" }));
     applyEvent(
@@ -411,6 +420,135 @@ describe("background jobs", () => {
     applyEvent(s, ev({ type: "subagent_start", at: 2, agentId: "a1" }));
     expect(s.detail).toBe("Subagent");
   });
+
+  const subagentTool = (at: number) =>
+    ev({ type: "tool_start", at, toolName: "Read", toolUseId: "t9", agentId: "a1" });
+
+  it("a background subagent's tool call keeps Done, and background after it was seen", () => {
+    const s = fresh();
+    applyEvent(s, ev({ type: "stop", at: 1, background: [{ id: "a1", kind: "agent" }] }));
+    applyEvent(s, subagentTool(2));
+    expect(deriveState(s)).toBe("done_unseen");
+    expect(s.detail).toBeNull();
+    applyEvent(s, ev({ type: "seen", at: 3 }));
+    applyEvent(s, subagentTool(4));
+    expect(deriveState(s)).toBe("background");
+  });
+
+  it("a background subagent's tool call keeps the main session's error", () => {
+    const s = fresh();
+    applyEvent(s, ev({ type: "stop_failure", at: 1, error: "server_error" }));
+    applyEvent(s, subagentTool(2));
+    expect(deriveState(s)).toBe("error");
+    expect(s.errorType).toBe("server_error");
+  });
+
+  it("a subagent's tool call during a turn shows its tool", () => {
+    const s = fresh();
+    applyEvent(s, ev({ type: "prompt_submit", at: 1, auto: false }));
+    applyEvent(s, subagentTool(2));
+    expect(deriveState(s)).toBe("working");
+    expect(s.detail).toBe("Read");
+  });
+
+  describe("a permission of a background subagent", () => {
+    const ask = (at: number, waitId: string) =>
+      ev({ type: "wait_start", at, reason: "permission", waitId, toolName: "Bash", agentId: "a1" });
+    const answer = (at: number, toolUseId: string) =>
+      ev({ type: "tool_end", at, toolName: "Bash", toolUseId, agentId: "a1" });
+    const job = [{ id: "a1", kind: "agent" as const }];
+
+    it.each([true, false])("once answered leaves Done seen (seen before: %s)", (seen) => {
+      const s = fresh();
+      applyEvent(s, ev({ type: "stop", at: 1, background: job }));
+      if (seen) applyEvent(s, ev({ type: "seen", at: 2 }));
+      applyEvent(s, ask(3, "t1"));
+      applyEvent(s, ask(4, "t2"));
+      applyEvent(s, answer(5, "t1"));
+      expect(deriveState(s)).toBe("needs_permission");
+      expect(s.episode?.seen).toBe(false);
+      applyEvent(s, answer(6, "t2"));
+      expect(deriveState(s)).toBe("background");
+    });
+
+    const waiting = (at: number) => (s: SessionRecord) =>
+      applyFile(s, file({ status: "waiting", waitingFor: "permission prompt" }), at);
+    const idle = (at: number) => (s: SessionRecord) => applyFile(s, file({ status: "idle" }), at);
+    const event = (e: CoreEvent) => (s: SessionRecord) => applyEvent(s, e);
+
+    it.each<[string, ((s: SessionRecord) => void)[]]>([
+      [
+        "event, then file; answer, then idle",
+        [event(ask(3, "t1")), waiting(4), event(answer(5, "t1")), idle(6)],
+      ],
+      [
+        "file, then event; idle, then answer",
+        [waiting(3), event(ask(4, "t1")), idle(5), event(answer(6, "t1"))],
+      ],
+      ["file only", [waiting(3), idle(4)]],
+    ])("leaves a seen Done and a seen error seen: %s", (_name, steps) => {
+      for (const end of [
+        ev({ type: "stop", at: 1, background: job }),
+        ev({ type: "stop_failure", at: 1, error: "server_error" }),
+      ]) {
+        const s = fresh();
+        applyFile(s, file({ status: "idle" }), 0);
+        applyEvent(s, end);
+        applyEvent(s, ev({ type: "seen", at: 2 }));
+        for (const step of steps) step(s);
+        expect(deriveState(s)).toBe(end.type === "stop" ? "background" : "error");
+        expect(s.episode?.seen).toBe(true);
+      }
+    });
+
+    it("answered by event counts as seen also when the file wait ends later", () => {
+      const s = fresh();
+      applyFile(s, file({ status: "idle" }), 0);
+      applyEvent(s, ev({ type: "stop", at: 1, background: job }));
+      for (const step of [event(ask(3, "t1")), waiting(4), event(answer(5, "t1")), idle(6)])
+        step(s);
+      expect(deriveState(s)).toBe("background");
+    });
+
+    it.each<[string, (s: SessionRecord) => void]>([
+      ["the next idle read", idle(12)],
+      [
+        "a late tool_end of the turn",
+        event(ev({ type: "tool_end", at: 12, toolName: "Bash", toolUseId: "t0", agentId: null })),
+      ],
+    ])("a stale waiting read after Stop leaves Done unseen after %s", (_name, after) => {
+      const s = fresh();
+      applyFile(s, file({ status: "idle" }), 0);
+      applyEvent(s, ev({ type: "stop", at: 10, background: job }));
+      waiting(9)(s);
+      expect(deriveState(s)).toBe("needs_permission");
+      after(s);
+      expect(deriveState(s)).toBe("done_unseen");
+    });
+
+    it("once answered leaves an error seen", () => {
+      const s = fresh();
+      applyEvent(s, ev({ type: "stop_failure", at: 1, error: "server_error" }));
+      applyEvent(s, ev({ type: "seen", at: 2 }));
+      applyEvent(s, ask(3, "t1"));
+      applyEvent(s, answer(4, "t1"));
+      expect(deriveState(s)).toBe("error");
+      expect(s.episode?.seen).toBe(true);
+    });
+  });
+
+  it.each<[EventInput, SessionState]>([
+    [{ type: "stop", at: 20_000, background: [] }, "done_unseen"],
+    [{ type: "stop_failure", at: 20_000, error: "server_error" }, "error"],
+  ])("the end of a turn that itself clears a wait is news: %o", (end, state) => {
+    const s = fresh();
+    applyEvent(s, ev({ type: "stop", at: 1, background: [] }));
+    applyEvent(s, ev({ type: "seen", at: 2 }));
+    applyEvent(s, ev({ type: "wait_start", at: 3, reason: "permission", waitId: "t1" }));
+    applyEvent(s, ev(end));
+    expect(deriveState(s)).toBe(state);
+    expect(s.episode).toEqual({ since: 20_000, seen: false });
+  });
 });
 
 describe("session file", () => {
@@ -476,6 +614,115 @@ describe("session file", () => {
     applyEvent(s, ev({ type: "stop_failure", at: 2, error: "server_error" }));
     applyFile(s, file({ status: "busy" }), 3);
     expect(deriveState(s)).toBe("working");
+  });
+
+  it("idle -> idle with a newer status time while working means a quick Esc", () => {
+    const s = fresh();
+    applyFile(s, file({ status: "idle", statusAt: 100 }), 1);
+    applyEvent(s, ev({ type: "prompt_submit", at: 2, auto: false }));
+    applyFile(s, file({ status: "idle", statusAt: 200 }), 3);
+    expect(deriveState(s)).toBe("idle");
+  });
+
+  it.each<[string, number | undefined, number | undefined]>([
+    ["is unchanged (stale read right after the prompt)", 100, 100],
+    ["went back", 100, 50],
+    ["is missing in the earlier read", undefined, 200],
+    ["is missing in the later read", 100, undefined],
+  ])("idle -> idle keeps working when the status time %s", (_name, first, second) => {
+    const s = fresh();
+    const idle = (statusAt: number | undefined) =>
+      file({ status: "idle", ...(statusAt === undefined ? {} : { statusAt }) });
+    applyFile(s, idle(first), 1);
+    applyEvent(s, ev({ type: "prompt_submit", at: 2, auto: false }));
+    applyFile(s, idle(second), 3);
+    expect(deriveState(s)).toBe("working");
+  });
+
+  it("the end of the previous turn, first seen after a new prompt, yields to the next busy read", () => {
+    const s = fresh();
+    applyFile(s, file({ status: "idle", statusAt: 100 }), 1);
+    applyEvent(s, ev({ type: "prompt_submit", at: 2, auto: false }));
+    applyEvent(s, ev({ type: "stop", at: 3, background: [] }));
+    applyEvent(s, ev({ type: "prompt_submit", at: 4, auto: false }));
+    applyFile(s, file({ status: "idle", statusAt: 200 }), 5);
+    applyFile(s, file({ status: "busy", statusAt: 300 }), 6);
+    expect(deriveState(s)).toBe("working");
+  });
+
+  describe.each<[string, EventInput, SessionState]>([
+    ["done", { type: "stop", at: 10, background: [] }, "done_unseen"],
+    ["error", { type: "stop_failure", at: 10, error: "server_error" }, "error"],
+    ["throttled", { type: "stop_failure", at: 10, error: "rate_limit" }, "throttled"],
+  ])("a busy read against a fresh %s", (_name, end, state) => {
+    const ended = () => {
+      const s = fresh();
+      applyFile(s, file({ status: "idle", statusAt: 100 }), 1);
+      applyEvent(s, ev({ type: "prompt_submit", at: 5, auto: false }));
+      applyEvent(s, ev(end));
+      return s;
+    };
+
+    it.each([9, 10])("changes nothing when its scan started at %i, not after the end", (at) => {
+      const s = ended();
+      applyFile(s, file({ status: "busy", statusAt: 200 }), at);
+      expect(deriveState(s)).toBe(state);
+      applyFile(s, file({ status: "idle", statusAt: 300 }), 11);
+      expect(deriveState(s)).toBe(state);
+    });
+
+    it("sets working once a later scan confirms it", () => {
+      const s = ended();
+      applyFile(s, file({ status: "busy", statusAt: 200 }), 9);
+      applyFile(s, file({ status: "busy", statusAt: 200 }), 11);
+      expect(deriveState(s)).toBe("working");
+    });
+  });
+
+  it("a stale busy as the first read keeps Done and lets a later busy read set working", () => {
+    const s = fresh();
+    applyEvent(s, ev({ type: "stop", at: 10, background: [] }));
+    applyFile(s, file({ status: "busy" }), 9);
+    expect(deriveState(s)).toBe("done_unseen");
+    applyFile(s, file({ status: "busy" }), 11);
+    expect(deriveState(s)).toBe("working");
+  });
+
+  it.each<[string, "idle" | "busy"]>([
+    ["idle -> idle with a newer status time", "idle"],
+    ["busy -> idle", "busy"],
+  ])("%s ends an open permission too (quick Esc)", (_name, first) => {
+    const s = fresh();
+    applyFile(s, file({ status: first, statusAt: 100 }), 1);
+    applyEvent(s, ev({ type: "prompt_submit", at: 2, auto: false }));
+    applyEvent(s, ev({ type: "wait_start", at: 3, reason: "permission", waitId: "t1" }));
+    applyFile(s, file({ status: "idle", statusAt: 200 }), 4);
+    expect(deriveState(s)).toBe("idle");
+    // the idle was the end of the previous turn: a request that is really open shows in the file
+    const waiting = { waitingFor: "permission prompt", statusAt: 300 };
+    applyFile(s, file({ status: "waiting", ...waiting }), 5);
+    expect(deriveState(s)).toBe("needs_permission");
+  });
+
+  it("a busy read after Done counts although a subagent event came after its scan started", () => {
+    const s = fresh();
+    applyFile(s, file({ status: "idle" }), 1);
+    applyEvent(s, ev({ type: "stop", at: 10, background: [] }));
+    applyEvent(s, ev({ type: "subagent_stop", at: 30, agentId: "a1" }));
+    applyFile(s, file({ status: "busy" }), 20);
+    expect(deriveState(s)).toBe("working");
+  });
+
+  it("a busy read far before the end of the turn means the clock was set back, and counts", () => {
+    const busyAt = (at: number) => {
+      const s = fresh();
+      applyFile(s, file({ status: "idle" }), 1);
+      applyEvent(s, ev({ type: "stop", at: 3_600_000, background: [] }));
+      applyFile(s, file({ status: "busy" }), at);
+      return deriveState(s);
+    };
+    expect(busyAt(3_540_000)).toBe("done_unseen");
+    expect(busyAt(3_539_999)).toBe("working");
   });
 
   it("maps waitingFor to a wait reason", () => {

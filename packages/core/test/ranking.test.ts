@@ -108,4 +108,35 @@ describe("InboxCycler", () => {
     c.press(7_000, []);
     expect(c.current(7_000)).toBeNull();
   });
+
+  const waitingList = (...ids: string[]) => ids.map((id) => view({ id, state: "done_unseen" }));
+
+  it("opens the session that moved up when the current one left the list", () => {
+    const c = new InboxCycler();
+    expect(c.press(0, waitingList("a", "b", "c"))).toBe("a");
+    expect(c.press(1_000, waitingList("b", "c"))).toBe("b");
+    expect(c.press(2_000, waitingList("b", "c"))).toBe("c");
+  });
+
+  it("wraps to the top when the current session left from the end of the list", () => {
+    const c = new InboxCycler();
+    c.press(0, waitingList("a", "b"));
+    expect(c.press(1_000, waitingList("a", "b"))).toBe("b");
+    expect(c.press(2_000, waitingList("a"))).toBe("a");
+  });
+
+  it("goes on after the current session when a more urgent one arrives in front of it", () => {
+    const c = new InboxCycler();
+    c.press(0, waitingList("a", "b"));
+    expect(c.press(1_000, waitingList("urgent", "a", "b"))).toBe("b");
+    expect(c.press(2_000, waitingList("urgent", "a", "b"))).toBe("urgent");
+  });
+
+  it("ends the window when the clock was set back", () => {
+    const c = new InboxCycler();
+    c.press(100_000, list);
+    expect(c.current(50_000)).toBeNull();
+    expect(c.settle(50_000)).toBe("a");
+    expect(c.press(50_000, list)).toBe("a");
+  });
 });

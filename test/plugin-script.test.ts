@@ -67,9 +67,6 @@ describe("scripts/plugin.mjs", () => {
   });
 
   it("passes the remaining arguments to Code's tools", () => {
-    expect(planOf("profile:layout", ["show", "/p"])).toEqual({
-      steps: [["tsx", "packages/plugin-code/scripts/profile-files.ts", "show", "/p"]],
-    });
     expect(planOf("deck:render", ["code", "s.jsonl", "--after", "300"])).toEqual({
       steps: [
         ["tsx", "packages/plugin-code/scripts/render-scenario.ts", "s.jsonl", "--after", "300"],
@@ -80,12 +77,9 @@ describe("scripts/plugin.mjs", () => {
     });
   });
 
-  it.each(["plugin:headless", "deck:render", "profile:layout"])(
-    "%s is not available for ci",
-    (command) => {
-      expect(planOf(command, ["ci"])).toEqual({ error: `${command}: not available for ci` });
-    },
-  );
+  it.each(["plugin:headless", "deck:render"])("%s is not available for ci", (command) => {
+    expect(planOf(command, ["ci"])).toEqual({ error: `${command}: not available for ci` });
+  });
 
   it("refuses arguments the build steps would drop", () => {
     expect(planOf("plugin:deploy", ["ci", "extra"])).toEqual({

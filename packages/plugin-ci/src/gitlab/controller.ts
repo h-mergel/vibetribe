@@ -128,7 +128,7 @@ export class GitlabController {
         this.#message = null;
         break;
       case "token":
-        await this.#saveToken(msg.token);
+        await this.#saveToken(msg.token, msg.origin);
         break;
       case "remove-token":
         await this.#removeToken();
@@ -143,10 +143,10 @@ export class GitlabController {
     this.#publish();
   }
 
-  async #saveToken(entered: string): Promise<void> {
+  async #saveToken(entered: string, origin: string | null): Promise<void> {
     const s = this.#settings;
     const token = entered.trim();
-    if (s === null || token === "" || /\s/.test(token)) {
+    if (s === null || origin !== s.origin || token === "" || /\s/.test(token)) {
       this.#message = { ok: false, text: NOT_SAVED };
       this.#d.log("gitlab token: refused");
       return;

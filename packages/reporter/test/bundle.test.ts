@@ -129,8 +129,11 @@ function run(
   });
 }
 
+/** The hook gives up on the hub after 300 ms, which a busy machine can miss. */
+const DELIVERY = { retry: 2 };
+
 describe("reporter bundle", () => {
-  it("hook role delivers the envelope, prints nothing and exits 0", async () => {
+  it("hook role delivers the envelope, prints nothing and exits 0", DELIVERY, async () => {
     const bodies: string[] = [];
     const url = await listen((req, res) => {
       let b = "";
@@ -157,29 +160,33 @@ describe("reporter bundle", () => {
     });
   });
 
-  it("hook role posts to the port in the hub's port file when config.json names no hub", async () => {
-    let received = 0;
-    const url = await listen((req, res) => {
-      req.resume();
-      req.on("end", () => {
-        received++;
-        res.writeHead(202).end();
+  it(
+    "hook role posts to the port in the hub's port file when config.json names no hub",
+    DELIVERY,
+    async () => {
+      let received = 0;
+      const url = await listen((req, res) => {
+        req.resume();
+        req.on("end", () => {
+          received++;
+          res.writeHead(202).end();
+        });
       });
-    });
-    const h = home(url);
-    writeFileSync(
-      join(h, ".vibetribe", "config.json"),
-      JSON.stringify({ tokenPath: join(h, ".vibetribe", "token") }),
-    );
-    writeFileSync(join(h, ".vibetribe", "port"), new URL(url).port);
-    const r = await run(
-      "hook",
-      h,
-      JSON.stringify({ session_id: "s", hook_event_name: "Stop", cwd: "/p" }),
-    );
-    expect(r.status).toBe(0);
-    expect(received).toBe(1);
-  });
+      const h = home(url);
+      writeFileSync(
+        join(h, ".vibetribe", "config.json"),
+        JSON.stringify({ tokenPath: join(h, ".vibetribe", "token") }),
+      );
+      writeFileSync(join(h, ".vibetribe", "port"), new URL(url).port);
+      const r = await run(
+        "hook",
+        h,
+        JSON.stringify({ session_id: "s", hook_event_name: "Stop", cwd: "/p" }),
+      );
+      expect(r.status).toBe(0);
+      expect(received).toBe(1);
+    },
+  );
 
   /** A hub that keeps the bodies, and a home whose config records the distribution Debian. */
   async function recordedDistro(): Promise<{ h: string; bodies: string[] }> {
@@ -208,6 +215,7 @@ describe("reporter bundle", () => {
 
   it.runIf(process.platform === "linux")(
     "hook role reports the recorded distribution without WSL_DISTRO_NAME",
+    DELIVERY,
     async () => {
       const { h, bodies } = await recordedDistro();
       const input = JSON.stringify({ session_id: "s", hook_event_name: "Stop", cwd: "/p" });

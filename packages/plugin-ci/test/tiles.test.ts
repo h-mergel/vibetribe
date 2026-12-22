@@ -131,12 +131,36 @@ describe("CI tiles", () => {
   });
 
   it("the pipeline key notes Not found and As of", () => {
-    const gone = ok({}, { projects: [{ id: 1, name: "shop-api", error: GITLAB_NOT_FOUND }] });
+    const gone = ok(
+      {},
+      { projects: [{ id: 1, name: "shop-api", error: GITLAB_NOT_FOUND, lastAt: null }] },
+    );
     expect(pipelineTile(old(), gone, ctx())).toMatchObject({ note: "Not found" });
     // T0 is midnight UTC: data 6 min old is "As of 23:54"
     const stale = ok({ lastAt: T0 - 6 * MIN, error: "network error" });
     expect(pipelineTile(old(), stale, ctx())).toMatchObject({ note: "As of 23:54" });
     expect(pipelineTile(old(), ok({ lastAt: T0 - 4 * MIN }), ctx())).toMatchObject({ note: null });
+  });
+
+  it("only the keys of the project that stopped answering note As of; the live key turns stale", () => {
+    const at = (lastAt: number | null) =>
+      ok(
+        { lastAt: T0 },
+        {
+          projects: [
+            { id: 1, name: "shop-api", error: lastAt === T0 ? null : "HTTP 500", lastAt },
+            { id: 2, name: "lib", error: null, lastAt: T0 },
+          ],
+        },
+      );
+    const note = (projectId: number, s: CiState) => pipelineTile(old({ projectId }), s, ctx());
+    expect(note(1, at(T0 - 5 * MIN))).toMatchObject({ note: null });
+    expect(liveTile(false, at(T0 - 5 * MIN), ctx())).toMatchObject({ health: "ok" });
+    const stale = at(T0 - 6 * MIN);
+    expect(note(1, stale)).toMatchObject({ note: "As of 23:54" });
+    expect(note(2, stale)).toMatchObject({ note: null });
+    expect(liveTile(false, stale, ctx())).toMatchObject({ health: "stale" });
+    expect(note(1, at(T0))).toMatchObject({ note: null });
   });
 
   it("the content signature ignores breath and clock but not seen or state", () => {

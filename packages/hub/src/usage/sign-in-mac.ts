@@ -6,7 +6,7 @@ import {
   mkdirSync,
   openSync,
   renameSync,
-  writeSync,
+  writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { vibetribeDir } from "../compose-shared";
@@ -23,7 +23,7 @@ export function writeExecutableSync(path: string, text: string): void {
   const tmp = `${path}.${process.pid}.tmp`;
   const fd = openSync(tmp, "w", 0o700);
   try {
-    writeSync(fd, text);
+    writeFileSync(fd, text);
     fchmodSync(fd, 0o700);
     fsyncSync(fd);
   } finally {

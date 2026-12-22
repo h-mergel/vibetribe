@@ -1,7 +1,7 @@
 /** GitLab's health as the pipeline live key shows it. */
 export type PipelineHealth = "ok" | "stale" | "missing";
 
-/** What health reads of the GitLab source's record: its last good pass and its last error. */
+/** The last good pass (or answer) and the last error, of the GitLab source or of one project. */
 export interface SourceRecord {
   lastAt: number | null;
   error: string | null;
@@ -25,6 +25,13 @@ interface TokenView {
   tokenExpiresAt: number | null;
 }
 
+interface HealthView extends TokenView {
+  projects: readonly SourceRecord[];
+}
+
+const isOld = (r: SourceRecord, now: number): boolean =>
+  r.lastAt === null ? r.error !== null : now - r.lastAt > GITLAB_STALE_MS;
+
 /** GitLab rejected the token: the pipeline keys ask for a new one. */
 export function gitlabNeedsToken(
   view: TokenView | null,
@@ -36,21 +43,21 @@ export function gitlabNeedsToken(
 /**
  * GitLab's own health, from its source record and the token only (spec §10): down while the token
  * is rejected, or the server's certificate is not trusted ("TLS error"); stale while the
- * last good pass is older than 5 min (or never came and a call failed) or the token runs out within
- * 7 days; ok otherwise. A failed pass alone is not enough: the data stays and is only stale once it
- * is old. Null while GitLab is off.
+ * last good pass, or one project's last good answer, is older than 5 min (or never came and a call
+ * failed) or the token runs out within 7 days; ok otherwise. A failed pass alone is not enough: the
+ * data stays and is only stale once it is old. Null while GitLab is off.
  */
 export function gitlabHealth(
-  view: TokenView | null,
+  view: HealthView | null,
   record: SourceRecord | undefined,
   now: number,
 ): PipelineHealth | null {
   if (view === null) return null;
   const error = record?.error;
   if (error === GITLAB_TOKEN_REJECTED || error === GITLAB_TLS_ERROR) return "missing";
-  const old =
-    record !== undefined &&
-    (record.lastAt === null ? record.error !== null : now - record.lastAt > GITLAB_STALE_MS);
+  // before the first pass the projects' times are remembered ones, and nothing has failed yet
+  const asked = record !== undefined && (record.lastAt !== null || record.error !== null);
+  const old = asked && (isOld(record, now) || view.projects.some((p) => isOld(p, now)));
   const expiring = view.tokenExpiresAt !== null && view.tokenExpiresAt - now < GITLAB_TOKEN_WARN_MS;
   return old || expiring ? "stale" : "ok";
 }

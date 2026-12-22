@@ -1,5 +1,5 @@
 import { isFiniteNumber, isObj } from "@vibetribe/infra";
-import type { PipelineStatus } from "./types";
+import type { PipelineStatus, ProjectInfo } from "./types";
 import type { Red, Snap, Unit } from "./unit";
 
 const STATUSES: ReadonlySet<string> = new Set([
@@ -10,9 +10,24 @@ const STATUSES: ReadonlySet<string> = new Set([
   "canceled",
 ]);
 
+/** An ended unit: its pipelines up to `pipelineId` do not bring it back. */
+export interface Ended {
+  pipelineId: number;
+  /** The red pipeline it showed, when it had one: older than `pipelineId` if a newer one was canceled. */
+  redId: number | null;
+  /** null until the next prune when the unit did not end by time */
+  at: number | null;
+  /** Its branch was deleted or its MR closed: not even a new run of the same pipeline counts. */
+  gone: boolean;
+}
+
 export interface PipelineMemory {
   units: Unit[];
-  ended: { id: string; pipelineId: number; at: number | null }[];
+  ended: ({ id: string } & Ended)[];
+  /** When each project last answered without an error. */
+  answered: { id: number; at: number }[];
+  /** As GitLab last named them, to show their units while the lookup fails. */
+  projects: ProjectInfo[];
 }
 
 /**
@@ -54,14 +69,35 @@ export function parseMemory(
   const ended: PipelineMemory["ended"] = [];
   for (const e of Array.isArray(raw.ended) ? raw.ended : []) {
     if (isObj(e) && typeof e.id === "string" && isFiniteNumber(e.pipelineId)) {
-      ended.push({ id: e.id, pipelineId: e.pipelineId, at: isFiniteNumber(e.at) ? e.at : null });
+      ended.push({
+        id: e.id,
+        pipelineId: e.pipelineId,
+        redId: isFiniteNumber(e.redId) ? e.redId : null,
+        at: isFiniteNumber(e.at) ? e.at : null,
+        // memories saved before the field existed do not say why the unit ended
+        gone: e.gone !== false,
+      });
     }
   }
-  return { units, ended };
+  // memories saved before these fields existed have none
+  const answered = (Array.isArray(raw.answered) ? raw.answered : []).flatMap((a) =>
+    isObj(a) && isFiniteNumber(a.id) && isFiniteNumber(a.at) ? [{ id: a.id, at: a.at }] : [],
+  );
+  const projects = (Array.isArray(raw.projects) ? raw.projects : []).flatMap((p) => {
+    if (!isObj(p)) return [];
+    const { id, name, path, defaultBranch } = p;
+    return isFiniteNumber(id) &&
+      typeof name === "string" &&
+      typeof path === "string" &&
+      typeof defaultBranch === "string"
+      ? [{ id, name, path, defaultBranch }]
+      : [];
+  });
+  return { units, ended, answered, projects };
 }
 
 export function serializeMemory(origin: string, m: PipelineMemory): string {
-  return JSON.stringify({ v: 1, origin, units: m.units, ended: m.ended });
+  return JSON.stringify({ v: 1, origin, ...m });
 }
 
 const numOrNull = (v: unknown): v is number | null => v === null || isFiniteNumber(v);

@@ -6,11 +6,49 @@ import { fileURLToPath } from "node:url";
 import { crc32, inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { bundledProfileEntries, writeBundledProfile, zip } from "../scripts/bundled-profile";
-import { checkPage, checkProfile, describePage, MK2_MODEL } from "../scripts/profile-layout";
 import { KEY_ROLES } from "../src/deck/keys";
 import { ACTION_UUIDS, BUNDLED_PROFILE, PLUGIN_UUID } from "../src/ids";
 import { PROFILES } from "../src/layouts";
-import { NAMES } from "./profile-fixture";
+
+const MK2_MODEL = "20GBL9901";
+
+const NAMES = {
+  slot: "Session slot",
+  inbox: "Inbox",
+  limit5h: "5h limit",
+  limitWeek: "Weekly limit",
+  extra: "Extra Usage",
+  status: "Status",
+  home: "VibeTribe",
+  credits: "API Credits",
+};
+
+interface Page {
+  Controllers: {
+    Type: string;
+    Actions: Record<
+      string,
+      {
+        ActionID: string;
+        UUID: string;
+        Name: string;
+        Settings: unknown;
+        Plugin: unknown;
+        States: unknown;
+      }
+    >;
+  }[];
+}
+
+/** One line per key, row by row. */
+const describePage = (page: Page): string[] =>
+  Object.entries(page.Controllers[0]?.Actions ?? {})
+    .sort(([a], [b]) => {
+      const [ac = "", ar = ""] = a.split(",");
+      const [bc = "", br = ""] = b.split(",");
+      return ar.localeCompare(br) || ac.localeCompare(bc);
+    })
+    .map(([place, e]) => `${place}  ${e.UUID}  ${e.Name}`);
 
 const MANIFEST = {
   Version: "2.3.4.5",
@@ -58,7 +96,7 @@ const profile = json(profileManifest ?? "") as {
   Version: string;
 };
 const pageOf = (id: string) => json(`${profileRoot}/Profiles/${id.toUpperCase()}/manifest.json`);
-const content = checkPage(pageOf(profile.Pages.Pages[0] ?? ""), "content");
+const content = pageOf(profile.Pages.Pages[0] ?? "") as Page;
 
 describe("bundled profile", () => {
   it("has the layout of an exported profile: package.json, one profile, two page folders", () => {
@@ -70,7 +108,8 @@ describe("bundled profile", () => {
     });
     expect(profile.Version).toBe("3.0");
     expect(profile.Name).toBe("VibeTribe");
-    expect(checkProfile(profile, "profile").model).toBe(MK2_MODEL);
+    expect(profile.Device.Model).toBe(MK2_MODEL);
+    expect(content.Controllers.map((c) => c.Type)).toEqual(["Keypad"]);
     expect(profile.Pages.Current).toBe("00000000-0000-0000-0000-000000000000");
     expect(profile.Pages.Pages).toHaveLength(1);
     expect(profile.Pages.Default).not.toBe(profile.Pages.Pages[0]);

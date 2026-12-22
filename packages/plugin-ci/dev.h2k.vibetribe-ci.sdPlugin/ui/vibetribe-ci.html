@@ -88,7 +88,12 @@
         let glView = null;
         let shownOrigin = "";
         let pendingOrigin = null;
-        const currentOrigin = () => pendingOrigin ?? settings[GITLAB]?.origin ?? glView?.origin ?? DEFAULT_ORIGIN;
+        // The plugin drops the token at every address change, so a token stays in its field until
+        // the plugin has reported all written addresses in order; an older view may still arrive.
+        let tokenWaitsFor = null;
+        const unreported = [];
+        const addressSettled = () => pendingOrigin === null && unreported.length === 0;
+        const currentOrigin = () => pendingOrigin ?? unreported.at(-1) ?? settings[GITLAB]?.origin ?? glView?.origin ?? DEFAULT_ORIGIN;
         // the address as an https origin, or null
         const parseOrigin = (text) => {
           try {
@@ -106,6 +111,7 @@
           if (pendingOrigin === null) return;
           const origin = pendingOrigin;
           pendingOrigin = null;
+          if (origin !== (unreported.at(-1) ?? glView?.origin)) unreported.push(origin);
           settings = { ...settings, [GITLAB]: { ...settings[GITLAB], enabled: true, origin } };
           socket.send(JSON.stringify({ event: "setGlobalSettings", context: uuid, payload: settings }));
         };
@@ -119,9 +125,12 @@
         };
         const showGitlab = (view) => {
           glView = view;
-          if ($("glOrigin").value === shownOrigin) $("glOrigin").value = view.origin;
-          shownOrigin = view.origin;
-          $("glOriginError").hidden = true;
+          if (unreported[0] === view.origin) unreported.shift();
+          if (addressSettled()) {
+            if ($("glOrigin").value === shownOrigin) $("glOrigin").value = view.origin;
+            shownOrigin = view.origin;
+          }
+          if (parseOrigin($("glOrigin").value) !== null) $("glOriginError").hidden = true;
           showOriginNote();
           const expires = view.tokenExpiresAt === null ? "" : new Date(view.tokenExpiresAt).toISOString().slice(0, 10);
           $("glState").textContent =
@@ -150,6 +159,7 @@
           );
           $("glMessage").textContent = view.message?.text ?? "";
           $("glMessage").className = view.message && !view.message.ok ? "failed" : "";
+          sendWaitingToken();
         };
         const commitOrigin = () => {
           const text = $("glOrigin").value.trim();
@@ -167,14 +177,29 @@
             return;
           }
           writeOrigin(origin);
-          shownOrigin = origin;
           $("glOriginNote").hidden = true;
         };
-        const saveToken = () => {
+        const sendWaitingToken = () => {
+          if (tokenWaitsFor === null) return;
+          if (!addressSettled() || glView?.origin !== tokenWaitsFor) {
+            $("glMessage").textContent = "Token not saved yet";
+            $("glMessage").className = "failed";
+            return;
+          }
+          const origin = tokenWaitsFor;
+          tokenWaitsFor = null;
           const token = $("glToken").value;
-          if (token === "") return;
           $("glToken").value = "";
-          toGitlab({ type: "token", token });
+          toGitlab({ type: "token", token, origin });
+        };
+        const saveToken = () => {
+          if ($("glToken").value === "") return;
+          const origin = parseOrigin($("glOrigin").value);
+          $("glOriginError").hidden = origin !== null;
+          if (origin === null) return;
+          commitOrigin();
+          tokenWaitsFor = origin;
+          sendWaitingToken();
         };
         const addProject = () => {
           const path = $("glProject").value.trim();
@@ -196,17 +221,30 @@
           settings = data.payload?.settings ?? {};
           loaded = true;
           applyPending();
+          sendWaitingToken();
         };
-        $("glOrigin").oninput = showOriginNote;
+        $("glOrigin").oninput = () => {
+          tokenWaitsFor = null;
+          showOriginNote();
+        };
         $("glOrigin").onblur = commitOrigin;
         $("glOrigin").onkeydown = (e) => {
           if (e.key === "Enter") commitOrigin();
         };
+        // the blur would hide the note above and move the button away before the click lands
+        $("glSave").onmousedown = (e) => e.preventDefault();
         $("glSave").onclick = saveToken;
+        $("glToken").oninput = () => {
+          tokenWaitsFor = null;
+        };
         $("glToken").onkeydown = (e) => {
           if (e.key === "Enter") saveToken();
         };
-        $("glRemoveToken").onclick = () => toGitlab({ type: "remove-token" });
+        $("glRemoveToken").onclick = () => {
+          tokenWaitsFor = null;
+          $("glToken").value = "";
+          toGitlab({ type: "remove-token" });
+        };
         $("glAdd").onclick = addProject;
         $("glProject").onkeydown = (e) => {
           if (e.key === "Enter") addProject();

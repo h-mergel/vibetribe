@@ -1,6 +1,6 @@
 # 0004: Observed file status transitions instead of `statusUpdatedAt`
 
-- Status: accepted (2026-10-10)
+- Status: accepted (2026-10-10), extended by 0021
 
 ## Context
 Spec §4.2 names `statusUpdatedAt > episode.since` as the exit condition of an episode (e.g. a permission request was answered). The comparison mixes timestamps of two clocks (the host's session file, the episode start from the event) and assumes the file is read promptly.

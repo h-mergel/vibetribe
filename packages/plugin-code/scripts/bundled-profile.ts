@@ -10,7 +10,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { type PluginManifest, profileEntries, type ZipEntry, zip } from "@vibetribe/deck/profile";
 import { ACTION_UUIDS, BUNDLED_PROFILE, PLUGIN_UUID } from "../src/ids";
 import { PROFILES } from "../src/layouts";
-import { checkPage, checkProfile } from "./profile-layout";
 
 export { type PluginManifest, type ZipEntry, zip };
 
@@ -36,23 +35,6 @@ export function writeBundledProfile(pluginDir: string, manifest: PluginManifest)
   });
 }
 
-/** Throws unless the entries read as an MK.2 profile with one 15-key content page. */
-function validate(entries: readonly ZipEntry[]): void {
-  const json = (n: string) => JSON.parse(entries.find((e) => e.name === n)?.data?.toString() ?? "");
-  const manifestName = entries.find((e) =>
-    /^Profiles\/[^/]+\.sdProfile\/manifest\.json$/.test(e.name),
-  );
-  if (!manifestName) throw new Error("profile manifest missing");
-  const { pages } = checkProfile(json(manifestName.name), "profile");
-  const root = manifestName.name.replace("/manifest.json", "");
-  const page = checkPage(
-    json(`${root}/Profiles/${(pages[0] ?? "").toUpperCase()}/manifest.json`),
-    "content",
-  );
-  const count = Object.keys(page.Controllers[0]?.Actions ?? {}).length;
-  if (count !== 15) throw new Error(`profile has ${count} keys, not 15`);
-}
-
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const dir = fileURLToPath(new URL(`../${PLUGIN_UUID}.sdPlugin`, import.meta.url));
   const manifest = JSON.parse(
@@ -63,7 +45,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   for (const { entry } of PROFILES)
     if (!manifest.Profiles.some((p) => p.Name === entry))
       throw new Error(`manifest.json has no Profiles entry ${entry}`);
-  for (const { entry } of PROFILES) validate(bundledProfileEntries(manifest, entry));
   for (const path of writeBundledProfile(dir, manifest)) process.stdout.write(`${path}\n`);
-  process.stdout.write(`validated ${PROFILES.length} bundled profiles\n`);
 }

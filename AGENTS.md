@@ -16,7 +16,7 @@ Product text, code, comments, commits, ADRs and agent guides are English.
 
 - Never print, log or commit OAuth tokens or credential contents. Probes print only structure and status fields, never titles, ids or content.
 - Never read conversation content (transcripts, prompts).
-- Ask the machine's owner before changing their real setup: hook setup, `pnpm plugin:deploy`, `pnpm profile:layout … --write`, starting `hub.mjs`, restarting their Stream Deck app. Reading what a task needs doesn't require asking; `pnpm drift` and `pnpm drift ci` are always fine.
+- Ask the machine's owner before changing their real setup: hook setup, `pnpm plugin:deploy`, starting `hub.mjs`, restarting their Stream Deck app. Reading what a task needs doesn't require asking; `pnpm drift` and `pnpm drift ci` are always fine.
 - Model calls exist only in `pnpm e2e:live --spend-tokens`, on the owner's explicit request. Never in tests, CI, the hub or the plugin.
 - Tests never touch ports 43710, 37710, 31710 or 25710, the real `%APPDATA%\Elgato`, `%APPDATA%\vibetribe`, `%USERPROFILE%\.vibetribe`, `~/.vibetribe`, `~/Library/Application Support/*` (Stream Deck, `vibetribe`, Claude), Claude Desktop folders, `~/.claude`, the keychain, the network or a model. They never run `/usr/bin/security`, `/usr/bin/osascript`, `/usr/bin/open` or `/bin/ps`; Mac adapters get fakes.
 - The raw Elgato device image (`assets-local/`) never enters git.

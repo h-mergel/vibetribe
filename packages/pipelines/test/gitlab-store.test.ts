@@ -9,6 +9,7 @@ const DAY = 24 * HOUR;
 const T0 = Date.UTC(2026, 11, 5, 9);
 
 const app: ProjectInfo = { id: 7, name: "app", path: "acme/app", defaultBranch: "main" };
+const ANSWERED: ReadonlySet<number> = new Set([app.id]);
 const ORIGIN = "https://gl.example.com";
 
 function pl(id: number, o: Partial<PipelineInfo> = {}): PipelineInfo {
@@ -31,7 +32,7 @@ const own = (id: number, ref: string, o: Partial<PipelineInfo> = {}) =>
 
 function store(): PipelineStore {
   const s = new PipelineStore(ORIGIN);
-  s.setProjects([app]);
+  s.addProjects([app]);
   return s;
 }
 
@@ -238,6 +239,49 @@ describe("red until green", () => {
 
   const running = (id: number) => pl(id, { status: "running", finishedAt: null });
 
+  it("a green pipeline that runs again and fails turns the unit red, older failures do not", () => {
+    for (const between of [[], [running(10)]]) {
+      const s = store();
+      feed(s, [pl(10)]);
+      feed(s, between);
+      feed(s, [pl(9, { status: "failed" }), pl(10, { status: "failed", finishedAt: T0 + MIN })]);
+      expect(only(s, T0 + MIN)).toMatchObject({
+        state: "failed",
+        seen: false,
+        target: { pipelineId: 10, failed: true },
+      });
+    }
+    const t = store();
+    feed(t, [pl(10)]);
+    feed(t, [running(10), pl(9, { status: "failed" })]);
+    expect(only(t, T0).state).toBe("running");
+  });
+
+  it("a repaired failure right before the green one stays repaired while that one runs again", () => {
+    const s = store();
+    const old = pl(9, { status: "failed" });
+    feed(s, [old, pl(10)]);
+    for (let pass = 0; pass < 3; pass++) feed(s, [old, running(10)]);
+    expect(only(s, T0).state).toBe("running");
+  });
+
+  it("a deleted fix leaves the red it was to repair, also while that one is retried", () => {
+    for (const retried of [false, true]) {
+      const s = store();
+      feed(s, [pl(10, { status: "failed" })]);
+      feed(s, retried ? [running(10), running(11)] : [running(11)]);
+      s.dropPipeline(7, 11);
+      expect(only(s, T0)).toMatchObject({
+        state: "failed",
+        fixRunning: retried,
+        target: { pipelineId: 10 },
+      });
+      expect(s.wantsFast()).toBe(retried);
+      s.dropPipeline(7, 10);
+      expect(s.views(T0)).toEqual([]);
+    }
+  });
+
   it("a middle pipeline that succeeds while a newer one runs repairs the red", () => {
     const s = store();
     feed(s, [pl(10, { status: "failed" }), running(11), running(12)]);
@@ -336,9 +380,9 @@ describe("lifetime and checks", () => {
         .map((v) => v.id)
         .sort();
 
-    s.prune(T0 + HOUR - 1);
+    s.prune(T0 + HOUR - 1, ANSWERED);
     expect(ids(T0 + HOUR - 1)).toEqual(["7:b:busy", "7:b:green", "7:b:main", "7:b:red", "7:mr5"]);
-    s.prune(T0 + HOUR);
+    s.prune(T0 + HOUR, ANSWERED);
     expect(ids(T0 + HOUR)).toEqual(["7:b:busy", "7:b:main", "7:b:red", "7:mr5"]);
 
     // The same pipeline in the next 24 h window does not bring the unit back.
@@ -349,19 +393,98 @@ describe("lifetime and checks", () => {
     feed(s, [own(4, "refs/merge-requests/5/head", { status: "failed" })], T0 + 2 * HOUR);
     expect(ids(T0 + 2 * HOUR)).toEqual(["7:b:busy", "7:b:main", "7:b:red"]);
 
-    s.prune(T0 + 10 * DAY);
+    s.prune(T0 + 10 * DAY, ANSWERED);
     expect(ids(T0 + 10 * DAY)).toContain("7:b:red");
     s.markSeen("7:b:red", T0 + 10 * DAY);
-    s.prune(T0 + 13 * DAY - 1);
+    s.prune(T0 + 13 * DAY - 1, ANSWERED);
     expect(ids(T0 + 13 * DAY - 1)).toContain("7:b:red");
-    s.prune(T0 + 13 * DAY);
+    s.prune(T0 + 13 * DAY, ANSWERED);
     expect(ids(T0 + 13 * DAY)).toEqual(["7:b:busy", "7:b:main"]);
 
-    s.prune(T0 + 90 * DAY);
+    s.prune(T0 + 90 * DAY, ANSWERED);
     expect(ids(T0 + 90 * DAY)).toContain("7:b:main");
 
-    s.setProjects([]);
+    s.keepOnly(new Set());
     expect(s.views(T0 + 90 * DAY)).toEqual([]);
+  });
+
+  describe("a pipeline that comes back after its unit ended", () => {
+    const at = T0 + HOUR;
+    const reload = (s: PipelineStore) => {
+      const back = PipelineStore.fromJSON(s.toJSON(), () => {}, ORIGIN);
+      back.addProjects([app]);
+      return back;
+    };
+    const timedOut = () => {
+      const s = store();
+      feed(s, [own(2, "feat", { status: "manual", finishedAt: null })]);
+      s.prune(at, ANSWERED);
+      expect(s.views(at)).toEqual([]);
+      return reload(s);
+    };
+    const running = own(2, "feat", { status: "running", finishedAt: null });
+
+    it("shows it while it runs and keeps its result", () => {
+      const s = timedOut();
+      feed(s, [running], at + MIN);
+      expect(only(s, at + MIN)).toMatchObject({ id: "7:b:feat", state: "running" });
+      // the result counts even where GitLab's clock is behind ours
+      feed(s, [own(2, "feat", { status: "failed", finishedAt: at - 1 })], at + 2 * MIN);
+      expect(only(s, at + 2 * MIN)).toMatchObject({ state: "failed", seen: false });
+    });
+
+    it("shows it when it was updated after the unit ended, not when it is unchanged", () => {
+      const s = timedOut();
+      const updated = (updatedAt: number) =>
+        own(2, "feat", { status: "success", finishedAt: null, updatedAt });
+      feed(s, [updated(at)], at + 5 * MIN);
+      expect(s.views(at + 5 * MIN)).toEqual([]);
+      feed(s, [updated(at + 1)], at + 5 * MIN);
+      expect(only(s, at + 5 * MIN).state).toBe("success");
+    });
+
+    it("shows the retry of its red pipeline although a newer one was canceled", () => {
+      const s = store();
+      const canceled = own(3, "feat", { status: "canceled" });
+      feed(s, [own(2, "feat", { status: "failed" }), canceled]);
+      s.markSeen("7:b:feat", T0);
+      const end = T0 + 3 * DAY;
+      s.prune(end, ANSWERED);
+      const back = reload(s);
+      feed(back, [own(2, "feat", { status: "failed" }), canceled], end + MIN);
+      expect(back.views(end + MIN)).toEqual([]);
+      feed(back, [running, canceled], end + MIN);
+      expect(only(back, end + MIN)).toMatchObject({ state: "running", target: { pipelineId: 2 } });
+      feed(back, [own(2, "feat", { status: "failed", finishedAt: end - 1 })], end + 2 * MIN);
+      expect(only(back, end + 2 * MIN)).toMatchObject({ state: "failed", seen: false });
+    });
+
+    it("keeps a unit in mind until its project answers", () => {
+      const s = store();
+      feed(s, [own(2, "feat")]);
+      s.prune(at, new Set());
+      expect(s.views(at)).toEqual([]);
+      feed(s, [own(2, "feat", { status: "failed", finishedAt: at - MIN })], at + MIN);
+      expect(only(s, at + MIN)).toMatchObject({ state: "failed" });
+    });
+
+    it("does not bring older pipelines of the unit back with it", () => {
+      const s = timedOut();
+      feed(s, [own(1, "feat", { status: "failed", updatedAt: at + MIN }), running], at + MIN);
+      expect(only(s, at + MIN)).toMatchObject({ state: "running", target: { pipelineId: 2 } });
+    });
+
+    it("stays away when the branch was deleted or the MR closed, also after a prune", () => {
+      const s = store();
+      feed(s, [own(2, "feat", { status: "failed" })]);
+      s.endUnit("7:b:feat");
+      feed(s, [running], T0 + MIN);
+      expect(s.views(T0 + MIN)).toEqual([]);
+      s.prune(T0 + MIN, ANSWERED);
+      const back = reload(s);
+      feed(back, [running], T0 + 2 * MIN);
+      expect(back.views(T0 + 2 * MIN)).toEqual([]);
+    });
   });
 
   it("an own nightly on the default branch is main: red until green, never expires or checked", () => {
@@ -377,7 +500,7 @@ describe("lifetime and checks", () => {
     s.markSeen("7:b:main:schedule", T0 + MIN);
     expect(s.checksDue(T0 + MIN)).toEqual([]);
 
-    s.prune(T0 + 4 * DAY);
+    s.prune(T0 + 4 * DAY, ANSWERED);
     expect(only(s, T0 + 4 * DAY)).toMatchObject({ state: "failed", seen: true, main: true });
     expect(s.checksDue(T0 + 4 * DAY)).toEqual([]);
 
@@ -411,7 +534,7 @@ describe("lifetime and checks", () => {
     expect(s.checksDue(T0)).toEqual([]);
 
     const back = PipelineStore.fromJSON(s.toJSON(), () => {}, ORIGIN);
-    back.setProjects([app]);
+    back.addProjects([app]);
     expect(back.checksDue(T0 + DAY)).toEqual([]);
     expect(only(back, T0 + DAY)).toMatchObject({ label: "api-1.2.3", state: "failed", own: true });
     // a newer pipeline of the same tag keeps the mark
@@ -428,7 +551,7 @@ describe("lifetime and checks", () => {
     const raw = JSON.parse(s.toJSON());
     for (const u of raw.units) delete u.tag;
     const back = PipelineStore.fromJSON(JSON.stringify(raw), () => {}, ORIGIN);
-    back.setProjects([app]);
+    back.addProjects([app]);
     expect(back.checksDue(T0).map((d) => d.unitId)).toEqual(["7:b:fix"]);
   });
 
@@ -472,7 +595,7 @@ describe("persistence", () => {
 
     const lines: string[] = [];
     const back = PipelineStore.fromJSON(s.toJSON(), (l) => lines.push(l), ORIGIN);
-    back.setProjects([app]);
+    back.addProjects([app]);
     expect(lines).toEqual([]);
     expect(back.views(T0 + 2 * MIN)).toEqual(s.views(T0 + 2 * MIN));
     expect(back.checksDue(T0 + 2 * MIN)).toEqual([]);
@@ -482,11 +605,33 @@ describe("persistence", () => {
     for (const bad of [null, "{not json", JSON.stringify({ v: 2, units: [] }), "[]"]) {
       const log: string[] = [];
       const empty = PipelineStore.fromJSON(bad, (l) => log.push(l), ORIGIN);
-      empty.setProjects([app]);
+      empty.addProjects([app]);
       expect(empty.views(T0)).toEqual([]);
       expect(log).toHaveLength(1);
       expect(log[0]).not.toMatch(/app|https?:/);
     }
+  });
+
+  it("moves an answer from the future to now, so that it ages", () => {
+    const s = store();
+    s.noteAnswer(7, T0 + DAY);
+    s.prune(T0, ANSWERED);
+    expect(s.answeredAt(7)).toBe(T0);
+  });
+
+  it("shows the remembered units before the projects are named, unless the file has no names", () => {
+    const s = store();
+    feed(s, [pl(10, { status: "failed" })]);
+    const load = (raw: unknown) => {
+      const back = PipelineStore.fromJSON(JSON.stringify(raw), () => {}, ORIGIN);
+      return back.views(T0).map((v) => [v.id, v.projectName]);
+    };
+    const raw = JSON.parse(s.toJSON());
+    expect(load(raw)).toEqual([["7:b:main", "app"]]);
+    expect(load({ ...raw, projects: undefined })).toEqual([]);
+    expect(load({ ...raw, projects: [null, { ...app, name: 5 }, { ...app, id: "7" }] })).toEqual(
+      [],
+    );
   });
 
   it("a memory written for another address loads empty with one fixed log line", () => {
@@ -497,7 +642,7 @@ describe("persistence", () => {
 
     const log: string[] = [];
     const other = PipelineStore.fromJSON(text, (l) => log.push(l), "https://gitlab.h2k.test");
-    other.setProjects([app]);
+    other.addProjects([app]);
     expect(other.views(T0)).toEqual([]);
     expect(log).toEqual(["gitlab: pipeline memory is for another address, starting empty"]);
 
@@ -505,7 +650,7 @@ describe("persistence", () => {
     const dropped = emptyPipelineMemory("https://gitlab.h2k.test");
     const quiet: string[] = [];
     const fresh = PipelineStore.fromJSON(dropped, (l) => quiet.push(l), "https://gitlab.h2k.test");
-    fresh.setProjects([app]);
+    fresh.addProjects([app]);
     expect(fresh.views(T0)).toEqual([]);
     expect(quiet).toEqual([]);
   });

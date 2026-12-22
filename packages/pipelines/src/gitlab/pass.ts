@@ -7,16 +7,28 @@ export const GITLAB_PASS_MS = 20_000;
 /** Calls at once within one pass. */
 export const GITLAB_CONCURRENCY = 4;
 
+const NETWORK_MESSAGES: ReadonlySet<string> = new Set(["timeout", "network error"]);
+
 /** Messages the client produces; anything else is replaced so no URL or token reaches a log. */
 const SAFE_MESSAGES: ReadonlySet<string> = new Set([
-  "timeout",
-  "network error",
+  ...NETWORK_MESSAGES,
   GITLAB_TLS_ERROR,
   INVALID_RESPONSE,
   UNEXPECTED_RESPONSE,
 ]);
 export const safeMessage = (m: string): string =>
   SAFE_MESSAGES.has(m) || /^HTTP \d{3}$/.test(m) ? m : "request failed";
+
+/** What went wrong in a pass, all failed calls together. */
+export interface PassFailure {
+  /** of the first failed call */
+  message: string;
+  retryAfterMs: number | null;
+  /** a call answered 429 */
+  rateLimited: boolean;
+  /** every failed call failed on the network, none on a GitLab answer */
+  network: boolean;
+}
 
 /**
  * One pass: at most GITLAB_CONCURRENCY calls at once and a total limit of GITLAB_PASS_MS. Calls
@@ -32,7 +44,7 @@ export class Pass {
   skipped = 0;
   /** A call answered 401/403: one project's, or the token was revoked; `/user` tells them apart. */
   unauthorized = false;
-  failure: { message: string; retryAfterMs: number | null } | null = null;
+  failure: PassFailure | null = null;
 
   constructor() {
     let fire!: () => void;
@@ -94,19 +106,29 @@ export class Pass {
       this.skipped++;
       return null;
     }
-    if (r.kind === "rate_limited") {
-      this.#fail("rate limited", r.retryAfterMs);
-    } else if (r.kind === "error") {
-      this.#fail(safeMessage(r.message), null);
-    } else if (r.kind === "unauthorized") {
-      this.unauthorized = true;
-    }
+    this.note(r);
     return r;
   }
 
-  #fail(message: string, retryAfterMs: number | null): void {
-    const before = this.failure?.retryAfterMs ?? null;
-    const after = retryAfterMs === null ? before : Math.max(before ?? 0, retryAfterMs);
-    this.failure = { message: this.failure?.message ?? message, retryAfterMs: after };
+  /** Counts a result, also one of a call made outside the pass. */
+  note(r: GitlabResult<unknown>): void {
+    if (r.kind === "rate_limited") {
+      this.#fail("rate limited", r.retryAfterMs, true);
+    } else if (r.kind === "error") {
+      this.#fail(safeMessage(r.message), null, false);
+    } else if (r.kind === "unauthorized") {
+      this.unauthorized = true;
+    }
+  }
+
+  #fail(message: string, retryAfterMs: number | null, rateLimited: boolean): void {
+    const f = this.failure;
+    const before = f?.retryAfterMs ?? null;
+    this.failure = {
+      message: f?.message ?? message,
+      retryAfterMs: retryAfterMs === null ? before : Math.max(before ?? 0, retryAfterMs),
+      rateLimited: (f?.rateLimited ?? false) || rateLimited,
+      network: (f?.network ?? true) && NETWORK_MESSAGES.has(message),
+    };
   }
 }

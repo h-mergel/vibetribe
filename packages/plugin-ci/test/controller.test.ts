@@ -291,7 +291,7 @@ describe("GitlabController", () => {
       return h;
     };
     const entered = await start();
-    await entered.controller.handle({ type: "token", token: NEW_TOKEN });
+    await entered.controller.handle({ type: "token", token: NEW_TOKEN, origin: ORIGIN });
     await entered.retry();
     expect(entered.started.at(-1)).toMatchObject({ token: NEW_TOKEN });
     expect(entered.started).toHaveLength(2);
@@ -299,7 +299,7 @@ describe("GitlabController", () => {
     const unsaved = await start();
     unsaved.fail.protect = true;
     vi.spyOn(unsaved.tokens, "clear").mockRejectedValue(new Error("busy"));
-    await unsaved.controller.handle({ type: "token", token: NEW_TOKEN });
+    await unsaved.controller.handle({ type: "token", token: NEW_TOKEN, origin: ORIGIN });
     await unsaved.retry();
     expect(unsaved.controller.hasToken()).toBe(false);
     await unsaved.controller.apply(at());
@@ -316,7 +316,7 @@ describe("GitlabController", () => {
     const h = harness();
     await h.controller.apply(at({ projects: [42] }));
     expect(h.last()).toMatchObject({ origin: ORIGIN, token: "none" });
-    await h.controller.handle({ type: "token", token: `  ${TOKEN}\n` });
+    await h.controller.handle({ type: "token", token: `  ${TOKEN}\n`, origin: ORIGIN });
     expect(h.started.at(-1)).toEqual({ origin: ORIGIN, token: TOKEN, projects: [42] });
     expect(h.last()).toMatchObject({ token: "ok", message: { ok: true, text: "Token saved" } });
     expect(h.controller.hasToken()).toBe(true);
@@ -337,7 +337,7 @@ describe("GitlabController", () => {
     expect(h.started.at(-1)).toBeNull();
     expect(h.controller.hasToken()).toBe(false);
     // a token entered afterwards polls again
-    await h.controller.handle({ type: "token", token: NEW_TOKEN });
+    await h.controller.handle({ type: "token", token: NEW_TOKEN, origin: ORIGIN });
     expect(h.started.at(-1)).toEqual({ origin: ORIGIN, token: NEW_TOKEN, projects: [7] });
   });
 
@@ -376,7 +376,7 @@ describe("GitlabController", () => {
     await h.controller.handle({ type: "remove-token" });
     // Stream Deck echoes the unchanged settings in between
     await h.controller.apply(at({ projects: [42] }));
-    await h.controller.handle({ type: "token", token: NEW_TOKEN });
+    await h.controller.handle({ type: "token", token: NEW_TOKEN, origin: ORIGIN });
     expect(h.started.at(-1)).toEqual({ origin: ORIGIN, token: NEW_TOKEN, projects: [42] });
     const count = h.started.length;
     await h.controller.apply(at({ projects: [42] }));
@@ -409,7 +409,7 @@ describe("GitlabController", () => {
     expect(h.written).toEqual([at({ origin: OTHER, projects: [] })]);
     expect(h.last()).toMatchObject({ origin: OTHER, projects: [] });
     expect(h.memory.map((t) => JSON.parse(t))).toEqual([
-      { v: 1, origin: OTHER, units: [], ended: [] },
+      { v: 1, origin: OTHER, units: [], ended: [], answered: [], projects: [] },
     ]);
     expect(h.lines).toContain("gitlab address changed: token, projects and units discarded");
 
@@ -427,7 +427,7 @@ describe("GitlabController", () => {
     );
     await h.controller.apply(at());
     expect(h.started.at(-1)).toMatchObject({ token: "old" });
-    await h.controller.handle({ type: "token", token: TOKEN });
+    await h.controller.handle({ type: "token", token: TOKEN, origin: ORIGIN });
     expect(h.files.size).toBe(0);
     expect(h.started.at(-1)).toBeNull();
     expect(h.controller.hasToken()).toBe(false);
@@ -441,10 +441,27 @@ describe("GitlabController", () => {
     const h = harness();
     await h.controller.apply(at());
     for (const token of ["", "   ", "abc def", "abc\tdef"]) {
-      await h.controller.handle({ type: "token", token });
+      await h.controller.handle({ type: "token", token, origin: ORIGIN });
       expect(h.last().message).toEqual({ ok: false, text: "Token not saved" });
     }
     expect(h.files.size).toBe(0);
+  });
+
+  it("refuses a token for another address or for none and keeps the working one", async () => {
+    const h = harness();
+    await h.tokens.save(ORIGIN, TOKEN);
+    await h.controller.apply(at());
+    const file = h.files.get(PATH);
+    for (const origin of [OTHER, null]) {
+      await h.controller.handle({ type: "refresh" });
+      await h.controller.handle({ type: "token", token: NEW_TOKEN, origin });
+      expect(h.last().message).toEqual({ ok: false, text: "Token not saved" });
+    }
+    expect(h.files.get(PATH)).toBe(file);
+    expect(h.started).toEqual([{ origin: ORIGIN, token: TOKEN, projects: [] }]);
+    const said = h.lines.join("\n");
+    expect(said).not.toContain(NEW_TOKEN);
+    expect(said).not.toContain(OTHER);
   });
 
   it("add-project stores the numeric id and shows name and default branch, or the error", async () => {
@@ -471,7 +488,7 @@ describe("GitlabController", () => {
       user: "h2k",
       tokenExpiresAt: null,
       units: [],
-      projects: [{ id: 42, name: "app", error: "No access" }],
+      projects: [{ id: 42, name: "app", error: "No access", lastAt: null }],
     });
     await h.controller.handle({ type: "refresh" });
     expect(h.last().projects).toEqual([
@@ -495,14 +512,14 @@ describe("GitlabController", () => {
   it("the panel view and the log never contain the token or any part of it", async () => {
     const h = harness();
     await h.controller.apply(at());
-    await h.controller.handle({ type: "token", token: TOKEN });
+    await h.controller.handle({ type: "token", token: TOKEN, origin: ORIGIN });
     await h.controller.handle({ type: "add-project", path: "h2k/app" });
     await h.controller.handle({ type: "add-project", path: TOKEN });
     h.board.markError(GITLAB_TOKEN_REJECTED);
     await h.controller.handle({ type: "refresh" });
     expect(h.last().token).toBe("rejected");
     await h.controller.apply(at({ origin: OTHER }));
-    await h.controller.handle({ type: "token", token: `${TOKEN} x` });
+    await h.controller.handle({ type: "token", token: `${TOKEN} x`, origin: OTHER });
     await h.controller.handle({ type: "remove-token" });
 
     const out = [...h.views.map((v) => JSON.stringify(v)), ...h.lines].join("\n");
@@ -541,7 +558,7 @@ describe("GitlabController", () => {
       user: "h2k",
       tokenExpiresAt: null,
       units: [],
-      projects: [{ id: 42, name: "app", defaultBranch: "develop", error: null }],
+      projects: [{ id: 42, name: "app", defaultBranch: "develop", error: null, lastAt: null }],
     });
     await h.controller.handle({ type: "refresh" });
     expect(h.last().projects).toEqual([

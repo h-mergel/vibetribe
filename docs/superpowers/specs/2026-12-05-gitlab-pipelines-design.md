@@ -113,10 +113,11 @@ Zweites Profil in `manifest.json` neben `profiles/VibeTribe`, gleiche Eigenschaf
 - **Neuer** heißt größere Pipeline-ID, nicht spätere Änderungszeit. **[Claude, nach Review]**
 - **Manuelle Schritte [Nutzer]:** `manual` ist ruhiges Bernstein ohne Atmen und verschwindet wie grün, sobald eine neuere Pipeline der Einheit fertig ist. Ein Hauptbranch mit Deploy-Knopf atmet also nicht nach jedem Merge.
 - **Ende eigener roter Pipelines [Nutzer, 2]:** Eine **eigene** rote Einheit verschwindet, wenn ihr Branch gelöscht ist, ihr MR gemergt oder geschlossen ist, oder spätestens **3 Tage, nachdem sie gesehen wurde**. Hauptbranches: rot bis grün.
+- **In GitLab gelöscht:** Antwortet das Projekt, die gemerkte Pipeline aber mit 404, wird sie vergessen; die Einheit fällt auf die nächste bekannte zurück oder verschwindet bis zur nächsten Pipeline.
 
 **Lebensdauer [Vorschlag]**
 
-- Eine eigene grüne, manuelle oder abgebrochene Einheit verschwindet eine Stunde nach ihrem Ende.
+- Eine eigene grüne, manuelle oder abgebrochene Einheit verschwindet eine Stunde nach ihrem Ende. Läuft dieselbe Pipeline danach wieder (manueller Job, Retry) oder wurde sie seitdem geändert, kommt sie zurück; nach gelöschtem Branch oder geschlossenem MR nicht.
 - Eine eigene laufende bleibt, solange sie läuft.
 - Ein Hauptbranch bleibt sichtbar, solange sein Projekt eingetragen ist, auch grün.
 
@@ -154,7 +155,8 @@ Branch-Namen und Pfade werden URL-kodiert; Projekte werden intern nur über die 
 - Alle 30 s, solange eine Pipeline läuft oder ansteht; sonst alle 3 min. Ein Druck auf eine Pipeline-Taste fragt deren Einheit sofort neu ab (höchstens alle 30 s).
 - Ein Durchgang hat ein Gesamtlimit von 20 s, einzelne Aufrufe 10 s; höchstens 4 Aufrufe gleichzeitig; nie zwei Durchgänge gleichzeitig.
 - Höchstens 20 eingetragene Projekte. **[Claude]**
-- Bei 429 wird `Retry-After` beachtet; bei 429 und 5xx verdoppelt sich der Abstand bis 10 min (Muster `UsagePoller`).
+- Ein Durchgang ist gut, wenn der Nutzer bekannt ist und mindestens ein Projekt geantwortet hat: normaler Takt; den Fehler eines einzelnen Projekts zeigt dieses Projekt.
+- Bei 429 gilt immer Backoff mit `Retry-After`. Hat nichts geantwortet, verdoppelt sich der Abstand bis 10 min; bei Netzfehlern und Timeouts beginnt er bei 30 s.
 
 ## 8. Einschalten, Einstellungen, Token
 
@@ -170,7 +172,7 @@ Branch-Namen und Pfade werden URL-kodiert; Projekte werden intern nur über die 
 **Token [Claude, nach Review]:**
 
 - Speicher: `%USERPROFILE%\.vibetribe\gitlab-token`, verschlüsselt mit Windows-DPAPI (`CurrentUser`). Im verschlüsselten Inhalt steckt neben dem Token die Origin, für die er gilt. Ändert der Nutzer die Adresse, wird der Token verworfen und muss neu eingegeben werden.
-- Eingabe: Der Property Inspector schickt den Token einmal per `sendToPlugin`; das Plugin verschlüsselt, speichert und vergisst die Eingabe. Der Builder bestätigt, dass das SDK-Log (`<Plugin>/logs`) Nutzdaten von `sendToPlugin` auf keiner Stufe mitschreibt; sonst braucht es einen anderen Weg.
+- Eingabe: Der Property Inspector schickt den Token einmal per `sendToPlugin`; das Plugin verschlüsselt, speichert und vergisst die Eingabe. Die Adresse aus dem Feld geht mit; ist sie ungültig, wird nichts gesendet, und passt sie nicht zur eingestellten, wird der Token abgelehnt. Der Builder bestätigt, dass das SDK-Log (`<Plugin>/logs`) Nutzdaten von `sendToPlugin` auf keiner Stufe mitschreibt; sonst braucht es einen anderen Weg.
 - `plugin.ts` leitet heute jedes `sendToPlugin` an den `SetupController`; es braucht eine Weiche nach Nachrichtenart.
 - DPAPI ohne native Node-Module über `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive`, Skript als Argument, Token und Blob über stdin/stdout, nie über Kommandozeile oder Umgebung. Entschlüsselt wird einmal beim Einschalten bzw. Start, asynchron; der Klartext bleibt nur im Speicher. Ist der Token gerade nicht lesbar (z. B. Zeitlimit unter Last), wird nach 30 s erneut gelesen, dann in doppelten Abständen bis höchstens alle 10 min.
 - Scheitert DPAPI (z. B. Constrained Language Mode, AppLocker): „Token not saved“ im Property Inspector, GitLab bleibt `down`. **Nie** ein Klartext-Ersatz.
@@ -199,8 +201,9 @@ Branch-Namen und Pfade werden URL-kodiert; Projekte werden intern nur über die 
 | GitLab aus | Pipeline-Tasten „GitLab off“; keine CI-Zeile | nichts läuft |
 | An, kein Token / 401 / 403 | Pipeline-Live-Taste roter Rahmen, CI `down`, Pipeline-Tasten „Set token“ | nach 401/403 nur noch `GET /user` alle 10 min, bis ein neuer Token gespeichert ist |
 | Token läuft in < 7 Tagen ab | bernsteinfarbener Rahmen, CI `stale` | normal weiter |
-| Projekt 404 | Taste des Projekts `Not found` | andere Projekte laufen weiter |
-| Netz weg, 5xx, Timeout | Daten bleiben stehen, nach 5 min `As of 14:32`, CI `stale`, bernsteinfarbener Rahmen an der Pipeline-Live-Taste | Backoff (§7) |
+| Projekt 404 | Taste des Projekts `Not found` | andere Projekte laufen weiter; seine Einheiten bleiben gemerkt und sichtbar, auch nach einem Neustart. Es wird im normalen Takt weiter gefragt, hält den 30-s-Takt aber nicht; schlägt schon das Nachschlagen nach dem Start fehl (404, kein Zugriff), höchstens alle 10 min |
+| Ein Projekt antwortet nicht fehlerfrei, andere schon | seine Tasten nach 5 min `As of 14:32` (seine letzte gute Antwort, auch nach einem Neustart), bernsteinfarbener Rahmen an der Pipeline-Live-Taste | normaler Takt (§7); je eine Log-Zeile bei Beginn und Ende, nur mit Anzahl |
+| Netz weg, 5xx, Timeout bei allen Projekten | Daten bleiben stehen, nach 5 min `As of 14:32`, CI `stale`, bernsteinfarbener Rahmen an der Pipeline-Live-Taste | Backoff (§7) |
 | Firmen-Zertifikat auf eigenem Server | CI `down`, Hinweis „TLS error“ im Property Inspector | bekannte Grenze: Die Node-Laufzeit von Stream Deck nutzt nicht den Windows-Zertifikatsspeicher. Die README nennt das; eine Lösung ist nicht Teil von v1. |
 | Umleitung | wie Netzfehler, Log „redirect refused“ | Token wird nie umgeleitet |
 

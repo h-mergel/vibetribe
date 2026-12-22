@@ -256,7 +256,7 @@ describe("composeCi", () => {
     const h = harness();
     h.app.stop();
     h.app.followSettings();
-    h.app.inspector({ gitlab: { type: "token", token: NEW_TOKEN } });
+    h.app.inspector({ gitlab: { type: "token", token: NEW_TOKEN, origin: ORIGIN } });
     h.app.inspector({ gitlab: { type: "refresh" } });
     h.app.inspectorAppeared();
     for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
@@ -323,7 +323,7 @@ describe("composeCi", () => {
     await vi.advanceTimersByTimeAsync(TICK_MS);
     h.app.press("p0", "short");
     await h.until(() => h.opened.length === 1, "opened");
-    h.app.inspector({ gitlab: { type: "token", token: NEW_TOKEN } });
+    h.app.inspector({ gitlab: { type: "token", token: NEW_TOKEN, origin: ORIGIN } });
     h.app.inspector({ gitlab: { type: "refresh" } });
     h.app.inspectorAppeared();
     await vi.advanceTimersByTimeAsync(200_000);

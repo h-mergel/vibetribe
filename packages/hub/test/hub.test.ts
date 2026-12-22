@@ -82,6 +82,31 @@ describe("Hub", () => {
     expect(hub.state(1_000).limits.fiveHour).toMatchObject({ usedPct: 42 });
   });
 
+  it("a terminal session's old limit does not come back until the session is gone", () => {
+    const hub = new Hub();
+    const usedPct = () => hub.state(5_000).limits.fiveHour?.usedPct;
+    const reading = (pct: number) => ({ usedPct: pct, resetsAt: 10_000_000 });
+    const repeat: StatuslineEnvelope = {
+      v: 1,
+      kind: "statusline",
+      source,
+      session,
+      ts: 0,
+      fiveHour: reading(80),
+      sevenDay: null,
+    };
+    hub.ingest(hook("SessionStart"), 900);
+    hub.ingest(repeat, 1_000);
+    hub.ingestUsage({ fiveHour: reading(2) }, 2_000);
+    hub.tick(2_500);
+    hub.ingest(repeat, 3_000);
+    expect(usedPct()).toBe(2);
+    hub.ingest(hook("SessionEnd"), 3_500);
+    hub.tick(4_000);
+    hub.ingest(repeat, 5_000);
+    expect(usedPct()).toBe(80);
+  });
+
   it("applies snapshots, reports removals once and tracks source health", () => {
     const hub = new Hub();
     hub.ingestSnapshot({ host: "wsl:Ubuntu", hostKind: "wsl", at: 1_000, sessions: [fileInfo] });

@@ -23,9 +23,16 @@ function run(msg: unknown, boom = false) {
 describe("routeInspector", () => {
   it("passes exact requests and sends refresh to refresh()", () => {
     expect(run({ gitlab: { type: "refresh" } }).calls).toEqual(["refresh"]);
-    expect(run({ gitlab: { type: "token", token: "x" } }).calls).toEqual([
-      { type: "token", token: "x" },
+    const origin = "https://gl.example.com";
+    expect(run({ gitlab: { type: "token", token: "x", origin } }).calls).toEqual([
+      { type: "token", token: "x", origin },
     ]);
+    // an older page names no address: the controller refuses it where the user sees it
+    for (const old of [{}, { origin: 5 }]) {
+      expect(run({ gitlab: { type: "token", token: "x", ...old } }).calls).toEqual([
+        { type: "token", token: "x", origin: null },
+      ]);
+    }
     expect(run({ gitlab: { type: "remove-token" } }).calls).toEqual([{ type: "remove-token" }]);
     expect(run({ gitlab: { type: "add-project", path: "h2k/app", extra: 1 } }).calls).toEqual([
       { type: "add-project", path: "h2k/app" },
