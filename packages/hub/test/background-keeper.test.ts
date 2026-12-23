@@ -1,17 +1,14 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  BACKGROUND_RETRY_MS,
-  type BackgroundPorts,
-  keepBackgrounds,
-} from "../src/background/keeper";
+import { type BackgroundPorts, keepBackgrounds } from "../src/background/keeper";
 import {
   BACKGROUND_REFRESH_MS,
   parseBackgrounds,
   serializeBackgrounds,
 } from "../src/background/records";
 import { Hub } from "../src/hub";
+import { KEEP_RETRY_MS } from "../src/keep-file";
 import { ingressError, type RunningHub, startHub } from "../src/runtime";
 import { HOST, hook, jobs, KEY, savedFile, scan, T } from "./background-fixtures";
 
@@ -94,18 +91,18 @@ describe("keepBackgrounds", () => {
     hub.ingestSnapshot(scan(T));
     hub.ingest(hook("Stop", [{ id: "b1", type: "shell" }]), T);
     await settle();
-    // the scans notify every few seconds: no new attempt within BACKGROUND_RETRY_MS
-    for (const t of [T + 1_500, T + 5_000, T + BACKGROUND_RETRY_MS - 1]) await scanAt(t);
+    // the scans notify every few seconds: no new attempt within KEEP_RETRY_MS
+    for (const t of [T + 1_500, T + 5_000, T + KEEP_RETRY_MS - 1]) await scanAt(t);
     expect(attempts).toBe(1);
-    await scanAt(T + BACKGROUND_RETRY_MS);
+    await scanAt(T + KEEP_RETRY_MS);
     expect(attempts).toBe(2);
-    await scanAt(T + 2 * BACKGROUND_RETRY_MS - 1);
+    await scanAt(T + 2 * KEEP_RETRY_MS - 1);
     expect(attempts).toBe(2);
-    await scanAt(T + 2 * BACKGROUND_RETRY_MS);
+    await scanAt(T + 2 * KEEP_RETRY_MS);
     expect(attempts).toBe(3);
     // saved again: the next change is written at once
-    at(T + 2 * BACKGROUND_RETRY_MS + 1_000);
-    hub.ingest(hook("Stop", []), T + 2 * BACKGROUND_RETRY_MS + 1_000);
+    at(T + 2 * KEEP_RETRY_MS + 1_000);
+    hub.ingest(hook("Stop", []), T + 2 * KEEP_RETRY_MS + 1_000);
     await settle();
     expect(saves.map((w) => parseBackgrounds(w)?.records.length)).toEqual([1, 0]);
     expect(lines).toEqual([
@@ -157,8 +154,8 @@ describe("keepBackgrounds", () => {
     hub.ingest(hook("Stop", []), T + 1_000);
     await settle();
     // no jobs left, so no 10 min refresh: only the retry writes the empty list
-    at(T + 1_000 + BACKGROUND_RETRY_MS);
-    hub.ingestSnapshot(scan(T + 1_000 + BACKGROUND_RETRY_MS));
+    at(T + 1_000 + KEEP_RETRY_MS);
+    hub.ingestSnapshot(scan(T + 1_000 + KEEP_RETRY_MS));
     await settle();
     expect(saves.map((w) => parseBackgrounds(w)?.records.length)).toEqual([1, 0]);
   });

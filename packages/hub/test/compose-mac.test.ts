@@ -70,6 +70,8 @@ describe("macHubConfig", () => {
     await config.background?.save("x");
     const dir = join(home, "Library", "Application Support", "vibetribe");
     expect(readFileSync(join(dir, "background.json"), "utf8")).toBe("x");
+    await config.remoteSeen?.save("y");
+    expect(readFileSync(join(dir, "remote-seen.json"), "utf8")).toBe("y");
   });
 
   it("reads the login from the keychain and the credentials file, the later one wins", async () => {

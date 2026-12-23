@@ -1,4 +1,4 @@
-import type { CheckResult } from "@vibetribe/infra";
+import type { CheckResult, TextFilePorts } from "@vibetribe/infra";
 import { DEFAULT_PORT, parsePortNumber } from "@vibetribe/protocol";
 import { type BackgroundPorts, keepBackgrounds } from "./background/keeper";
 import { type DesktopPorts, pollDesktop } from "./desktop-poll";
@@ -8,6 +8,7 @@ import { createListener } from "./http/listener";
 import { Hub } from "./hub";
 import { REMOTE_SOURCE } from "./remote/names";
 import { REMOTE_POLL_MS, RemotePoller, type RemotePorts } from "./remote/poller";
+import { keepRemoteSeen } from "./remote/seen";
 import { isInactive, type SessionSource } from "./sessions/sources";
 import { POLL_MS, UsagePoller, type UsagePorts } from "./usage/poller";
 import type { TokenRefresher } from "./usage/refresh";
@@ -27,6 +28,8 @@ export interface HubConfig {
   remote?: { ports: RemotePorts } | null;
   /** Saved background jobs; absent or null = kept in memory only. */
   background?: BackgroundPorts | null;
+  /** What was seen of remote sessions; absent or null = kept in memory only. */
+  remoteSeen?: TextFilePorts | null;
   /** Claude Desktop's pins and the focus of its sessions; absent or null = not read. */
   pins?: DesktopPorts["pins"];
   focus?: DesktopPorts["focus"];
@@ -121,16 +124,11 @@ export async function startHub(c: HubConfig): Promise<RunningHub> {
     later,
   });
   // saved jobs first: before hooks can arrive (a live Stop replaces them) and before the first scans.
-  // Only a hub with a bound port writes background.json: one that lost the port (the plugin and
-  // hub.mjs at once) must not overwrite the file of the one that runs
-  if (c.background)
-    await keepBackgrounds({
-      hub,
-      ports: c.background,
-      now,
-      log,
-      canSave: () => listener.port !== null && !stopped,
-    });
+  // Only a hub with a bound port writes these files: one that lost the port (the plugin and
+  // hub.mjs at once) must not overwrite those of the one that runs
+  const keep = { hub, now, log, canSave: () => listener.port !== null && !stopped };
+  if (c.background) await keepBackgrounds({ ...keep, ports: c.background });
+  if (c.remoteSeen) await keepRemoteSeen({ ...keep, ports: c.remoteSeen });
   await listener.listen();
 
   const busy = (host: string): boolean =>

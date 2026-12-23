@@ -17,6 +17,7 @@ import { normalizeOpencode, opencodeKey } from "./opencode";
 import type { RemoteSession } from "./remote/api";
 import { LocalBridges } from "./remote/local-bridges";
 import { REMOTE_HOST, REMOTE_SOURCE } from "./remote/names";
+import type { SeenRemote } from "./remote/seen";
 import { RemoteTracker } from "./remote/tracker";
 import { SourceHealthBook } from "./source-health";
 import type { HubState, RecentEvent } from "./state";
@@ -112,10 +113,15 @@ export class Hub {
     this.#notify();
   }
 
-  /**
-   * Background jobs saved before a restart. Each goes back onto its session with the next
-   * scan of its host that lists the session alive; a session missing from that scan has ended.
-   */
+  remoteSeen(): SeenRemote[] {
+    return this.#remote.seen();
+  }
+
+  restoreRemoteSeen(seen: SeenRemote[], now: number): void {
+    this.#remote.restore(seen, now);
+  }
+
+  /** Each saved job goes back onto its session with the next scan of its host that lists it alive. */
   restoreBackgrounds(file: BackgroundFile, now: number): void {
     this.#pending.load(file, now);
   }
@@ -125,10 +131,7 @@ export class Hub {
     return this.#pending.compactedMarks(this.#store.compactedMarks());
   }
 
-  /**
-   * What to save: the jobs of local sessions plus saved ones still waiting for their scan (those
-   * carry their original save time and are dropped once it is too old).
-   */
+  /** What to save: like `compactedMarks`; waiting jobs keep their save time until it is too old. */
   backgrounds(now: number): SavedRecord[] {
     return this.#pending.backgrounds(this.#store.backgrounds(), now);
   }

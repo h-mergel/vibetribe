@@ -14,8 +14,8 @@ paths:
 - The API returns ids as `cse_<X>`, local files carry `session_<X>`. The client normalises to `session_<X>`; matching, jump links and fixtures rely on it.
 - A new turn (Done) of a remote session counts only after observed non-idleness or `unread` going `false` → `true`. `last_event_at` moving on its own doesn't count.
 - `review_ready` (bucket or category) is finished like `completed` (`DONE_VALUES` in `remote/api.ts`). `need_input` wins before that, but a question at the end of a turn is input only until the turn is read (`unread = false` with a quiet worker → `idle`, then seen).
-- After every plugin restart each unread finished remote turn reports Done once. That isn't a bug.
-- Looked-at questions (ADR 0012): `RemoteTracker.ack` remembers the `last_event_at` of a waiting session with a quiet worker (`RemoteSession.quiet`); `#calm` passes it to the store as `idle` until the value changes, it stops waiting or its worker runs. This survives list outages (`forget` deliberately keeps it) and lives only in memory. Remote sessions have no Claude Desktop file, so opening them there can't be detected.
+- After a plugin restart each unread finished remote turn reports Done once, unless it was seen (`remote-seen.json`, ADR 0022). After a gap (restart, no-signal removal) a changed `last_event_at` alone is a new turn (`Turn.gap`).
+- Looked-at questions (ADR 0012): `RemoteTracker.ack` remembers the `last_event_at` of a waiting session with a quiet worker (`RemoteSession.quiet`); `#calm` passes it to the store as `idle` until the value changes, it stops waiting or its worker runs. This survives list outages (`forget` deliberately keeps it) and restarts. Remote sessions have no Claude Desktop file, so opening them there can't be detected.
 - Cloud sessions: `REMOTE_ENVIRONMENT_KINDS` in `remote/api.ts` (default `["bridge"]`, `"all"` shows every kind).
 - Bridge ids of local sessions are held by `LocalBridges` (`remote/local-bridges.ts`), not `hub.ts`.
 - Token refresh only through `claude -p /cost` (`REFRESH_ARGS` in `usage/refresh.ts`), never a model call. Each attempt logs `token refresh: ok` or `token refresh: no change`.
@@ -32,7 +32,7 @@ paths:
 ## Background jobs
 
 - They live in `%APPDATA%\vibetribe\background.json` (ids and kinds only; entries not yet restored keep their original `savedAt` and expire after 6 h). Tests and headless mode never write the file; only `sharedHubConfig` wires it, so the Windows and the Mac hub config both keep it in their data folder (`%APPDATA%\vibetribe` or `~/Library/Application Support/vibetribe`).
-- `keepBackgrounds`: after a failure at most one new attempt per `BACKGROUND_RETRY_MS` (30 s); `canSave` blocks writing. `startHub` allows it only while the listener runs and isn't stopped.
+- `keepFile` (`keep-file.ts`; `background.json` and `remote-seen.json`): after a failure at most one new attempt per `KEEP_RETRY_MS` (30 s); `canSave` blocks writing. `startHub` allows it only while the listener runs and isn't stopped.
 
 ## Claude Desktop state
 

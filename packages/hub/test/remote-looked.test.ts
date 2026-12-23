@@ -130,7 +130,7 @@ describe("a remote session waiting for input, looked at", () => {
     expect(viewOf(hub, T + POLL + 61_000)?.state).toBe("idle");
   });
 
-  it("is Input again after a restart, until looked at again", () => {
+  it("is Input again after a restart without a saved file, until looked at again", () => {
     lookedAt();
     const restarted = new Hub();
     restarted.ingestRemote([asking()], T + POLL);

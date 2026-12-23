@@ -67,6 +67,7 @@ Windows and macOS.
 - Fixed: the inbox key no longer skips a waiting session when you press it quickly.
 - Fixed: a session no longer stays on Working after a quick Esc, and Done no longer disappears while a subagent works in the background.
 - Fixed: an idle terminal session no longer replaces newer limits with old ones.
+- Fixed: remote sessions you have already seen no longer turn back to Done when the plugin restarts or the PC wakes from standby.
 - After this update the status key shows "Setup" once. Open the key settings and click "Update"; if you set up WSL too, then click "Update in WSL". If you use opencode, restart it afterwards, its background server too.
 - Not installing VibeTribe CI? The files from earlier versions stay where they were: the token (`%USERPROFILE%\.vibetribe\gitlab-token` on Windows, the login-keychain item `dev.h2k.vibetribe.gitlab` on a Mac) and `pipelines.json` and `gitlab-settings.json` in `%APPDATA%\vibetribe` (`~/Library/Application Support/vibetribe` on a Mac). Delete them if you want them gone.
 

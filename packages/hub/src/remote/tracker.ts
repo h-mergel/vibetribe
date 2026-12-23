@@ -1,6 +1,7 @@
 import type { HostSnapshot, SessionFileInfo } from "@vibetribe/core";
 import type { RemoteSession } from "./api";
 import { REMOTE_HOST } from "./names";
+import type { SeenRemote } from "./seen";
 
 /** How long a raised turn is remembered after its session was last listed. */
 export const TURN_MEMORY_MS = 24 * 3_600_000;
@@ -35,6 +36,8 @@ export function remoteFileInfo(s: RemoteSession): SessionFileInfo {
 interface Turn {
   /** last_event_at of the raised turn; null = unknown (then `reopened` alone decides) */
   at: number | null;
+  /** last_event_at when last listed done + unread: it also moves quietly, without a new turn */
+  latest: number | null;
   /** seen on the deck or read elsewhere */
   acked: boolean;
   /**
@@ -42,6 +45,11 @@ interface Turn {
    * or read): only then can a later done + unread be a new turn
    */
   reopened: boolean;
+  /**
+   * seen before a restart or an outage of the list, and not listed since: work in between went
+   * unobserved, so a changed last_event_at alone is a new turn
+   */
+  gap: boolean;
   listedAt: number;
 }
 
@@ -62,8 +70,8 @@ interface Look {
  * (busy, waiting or read). Without last_event_at that evidence alone decides.
  *
  * A waiting session with a quiet worker that the user has looked at goes to the store as idle
- * until the list shows something new (`#calm`); with a running worker it stays loud. The look is kept over gaps in the list, like a raised turn, and only
- * in memory: after a restart the session is Input until it is looked at again.
+ * until the list shows something new (`#calm`); with a running worker it stays loud. The look is
+ * kept over gaps in the list, like a raised turn. `seen` and `restore` carry both over a restart.
  */
 export class RemoteTracker {
   readonly #turns = new Map<string, Turn>();
@@ -83,8 +91,6 @@ export class RemoteTracker {
     present: ReadonlySet<string>,
     now: number,
   ): RemoteBatch {
-    for (const [id, turn] of this.#turns)
-      if (now - turn.listedAt > TURN_MEMORY_MS) this.#turns.delete(id);
     const shown: RemoteSession[] = [];
     const ids = new Set<string>();
     for (const s of sessions) {
@@ -107,11 +113,23 @@ export class RemoteTracker {
       if (s.doneUnread) {
         alarm.add(s.id);
         const newTurn =
-          turn === undefined || (turn.reopened && (s.at === null || turn.at !== s.at));
+          turn === undefined ||
+          (turn.reopened && (s.at === null || turn.at !== s.at)) ||
+          (turn.gap && (s.at === null || turn.latest !== s.at));
         const lost = turn !== undefined && !turn.acked && !present.has(s.id);
         if (newTurn || lost) {
           finished.push({ sessionId: s.id, at: atOf(s) });
-          this.#turns.set(s.id, { at: s.at, acked: false, reopened: false, listedAt: now });
+          this.#turns.set(s.id, {
+            at: s.at,
+            latest: s.at,
+            acked: false,
+            reopened: false,
+            gap: false,
+            listedAt: now,
+          });
+        } else {
+          turn.gap = false;
+          turn.latest = s.at;
         }
         continue;
       }
@@ -125,6 +143,9 @@ export class RemoteTracker {
         if (turn) turn.acked = true;
       }
     }
+    // after the loop, as for looks: a gap in the polls alone does not end the memory of a listed turn
+    for (const [id, turn] of this.#turns)
+      if (now - turn.listedAt > TURN_MEMORY_MS) this.#turns.delete(id);
     this.#previousAlarm = alarm;
     const deltas = shown.map((s) => ({ at: atOf(s), info: remoteFileInfo(s) }));
     return {
@@ -154,13 +175,41 @@ export class RemoteTracker {
   }
 
   /**
-   * The store dropped the session (no signal for too long): its next done + unread is new. A look
-   * stays: an outage of the list is nothing new.
+   * The store dropped the session (no signal for too long): an unseen turn is raised again. What
+   * was seen stays seen: an outage of the list is nothing new.
    */
   forget(id: string): void {
-    this.#turns.delete(id);
+    const turn = this.#turns.get(id);
+    if (turn?.acked) turn.gap = true;
+    else this.#turns.delete(id);
     this.#previousAlarm.delete(id);
     this.#waiting.delete(id);
+  }
+
+  /** What to save. Without last_event_at nothing could tell a new turn after the restart. */
+  seen(): SeenRemote[] {
+    const out: SeenRemote[] = [];
+    for (const [id, t] of this.#turns) {
+      const at = t.reopened ? t.at : t.latest;
+      if (t.acked && at !== null) out.push({ id, kind: "done", at });
+    }
+    for (const [id, l] of this.#looks) if (l.at !== null) out.push({ id, kind: "wait", at: l.at });
+    return out;
+  }
+
+  /** Takes what an earlier hub had saved; call it before the first `plan`. */
+  restore(seen: SeenRemote[], now: number): void {
+    for (const { id, kind, at } of seen)
+      if (kind === "wait") this.#looks.set(id, { at, listedAt: now });
+      else
+        this.#turns.set(id, {
+          at,
+          latest: at,
+          acked: true,
+          reopened: false,
+          gap: true,
+          listedAt: now,
+        });
   }
 
   /** The session as the store should see it: idle while it is the wait the user looked at. */

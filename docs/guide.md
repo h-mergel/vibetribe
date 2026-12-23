@@ -115,10 +115,10 @@ Logs live in `%APPDATA%\vibetribe\logs\`, on a Mac in `~/Library/Application Sup
 - Windows (with optional WSL) and macOS; no Linux. On a Mac, VibeTribe shows only that Mac's sessions and remote ones; it does not forward them to a Windows deck.
 - Usage, the session list and Claude Desktop's own files are **undocumented** and may break at any time (Claude Desktop already moved its data folder once). The deck shows outages calmly as `As of 14:32`, `Sign in` or `Offline`; the hub checks its local assumptions every hour and logs a `drift:` line when one breaks. From source, run `pnpm drift` after updates of Claude Desktop, Claude Code, Windows, WSL or macOS.
 - Remote sessions are coarser: no tool name, no background jobs, no distinction between approval and question, up to 20 s delay. Once you have read a remote turn, it no longer counts as waiting – unless Claude is still running; then it stays loud.
-- The remote list rarely marks a turn as read, so a remote `Input` also goes calm once you have pressed its slot or landed on it from the Inbox, and stays calm until the session has something new. While Claude is still running, it stays `Input` after you look at it: that is usually a real approval request. Opening a remote session only in Claude Desktop or on claude.ai isn't detected, and after a plugin restart it shows `Input` again until you look at it again from the deck.
+- The remote list rarely marks a turn as read, so a remote `Input` also goes calm once you have pressed its slot or landed on it from the Inbox, and stays calm until the session has something new. While Claude is still running, it stays `Input` after you look at it: that is usually a real approval request. Opening a remote session only in Claude Desktop or on claude.ai isn't detected.
 - Pins only work for sessions in Claude Desktop's Code tab; pinned remote or cloud sessions are not read.
 - A session that is already open in Claude Desktop when it finishes stays `Done` until you jump to it from the deck or click another session and back.
-- `Done` of local sessions, opencode's included, is lost on a plugin restart (remote `Done` comes back, because the remote list reports unread sessions); background jobs are kept.
+- `Done` of local sessions, opencode's included, is lost on a plugin restart (an unseen remote `Done` comes back; what you have seen of remote sessions stays calm); background jobs are kept.
 - Non-Latin titles (e.g. Japanese) are missing from the tile font.
 
 ## Troubleshooting

@@ -275,6 +275,8 @@ describe("windowsHubConfig data folder", () => {
     });
     await config.background?.save("x");
     expect(readFileSync(join(appdata, "vibetribe", "background.json"), "utf8")).toBe("x");
+    await config.remoteSeen?.save("y");
+    expect(readFileSync(join(appdata, "vibetribe", "remote-seen.json"), "utf8")).toBe("y");
   });
 
   it("windowsHubConfig writes the usage cache atomically, creating the data folder", async () => {
